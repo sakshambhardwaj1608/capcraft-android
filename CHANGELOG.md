@@ -9,7 +9,7 @@ All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [Cap
   - Rust bridge (`src/crates/capcraft-android/src/device.rs`): exposes CPU arch, cores, SIMD features, total RAM, and 6 GB RAM tuning profile (`balanced`, 48 MB thumb budget, 0.75x preview scale, single concurrent AI model).
   - Kotlin detector (`engine/DeviceCapabilities.kt`): runtime detection of Android API, SoC, ABIs, RAM, storage (`StatFs`), OpenGL ES version, thermal status (`PowerManager`), and `MediaCodecList` encoder capability matrix for H.264/H.265 across 720p/1080p/2K/4K @ 24/30/60 FPS.
 - **Performance & Memory Management (6 GB RAM target)**
-  - `engine/PerformanceMonitor.kt`: adaptive preview scaling, thermal throttling guard, `onTrimMemory`/`onLowMemory` handling, explicit `unload()` added to `concat_host::Cutouts`, `Brushes`, and `Enhancers`.
+  - `engine/PerformanceMonitor.kt`: adaptive preview scaling wired directly into `EditorScreen.kt` `Preview()`, thermal throttling guard, `onTrimMemory`/`onLowMemory` handling, explicit `unload()` added to `concat_host::Cutouts`, `Brushes`, and `Enhancers`.
   - Upgraded `ui/editor/Thumbs.kt`: RAM-aware memory LRU cache + bounded 128 MB JPEG disk cache under `cacheDir/thumbs/` with clear/trim controls.
   - `engine/AppSettings.kt`: persistent preferences for preview quality, default export format, AI provider, thermal guard, low-memory auto-trim, scrub proxies, and experimental flags.
 - **Template Studio**
@@ -20,10 +20,12 @@ All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [Cap
   - Live `MobileSession::fill_slot` and `EditorViewModel::replaceTemplateSlot` for replacing media without rebuilding the timeline.
   - Compose UI: `ui/templates/TemplateStudioScreen.kt`.
 - **ONNX AI Studio**
-  - Pure-Rust ONNX `ModelProto` protobuf parser & validator (`src/crates/concat-vision/src/inspect.rs`): inspects IR version, producer, opsets, input/output tensor names/dtypes/shapes, dynamic dimensions, operator histogram, initializer bytes, estimated peak RAM, and mobile accelerator friendliness (with unit tests verifying the bundled `selfie-segmentation.onnx`).
+  - Pure-Rust ONNX `ModelProto` protobuf parser & validator (`src/crates/concat-vision/src/inspect.rs`): inspects IR version, producer, opsets, input/output tensor names/dtypes/shapes, dynamic dimensions, operator histogram, initializer bytes, estimated peak RAM, and mobile accelerator friendliness (with unit tests verifying the bundled 462 KB `selfie-segmentation.onnx`).
   - Selectable execution providers (`CPU`, optional `XNNPACK`, opt-in Android `NNAPI` test mode) and real load + dummy forward-pass `Model::smoke_test` in `src/crates/concat-vision/src/runtime.rs`.
-  - Rust bridge (`src/crates/capcraft-android/src/ai_studio.rs`): manages built-in, downloadable, and custom `.onnx` models with metadata registry, versioning, enable/disable, storage breakdown, smoke benchmarking, and safe session unloading.
+  - Rust bridge (`src/crates/capcraft-android/src/ai_studio.rs`): manages built-in (exact 462,352 bytes for `selfie-segmentation.onnx`), downloadable, and custom `.onnx` models with metadata registry, versioning, enable/disable, storage breakdown, smoke benchmarking, and safe session unloading.
   - Compose UI: `ui/ai/AiStudioScreen.kt`.
+- **Documentation & Strategy**
+  - Added `LIGHTWEIGHT_MODEL_STRATEGY.md` documenting exact audited model sizes, 6 GB RAM budget, failure-proofing architecture, execution provider rules, honest status matrix, and phased rollout plan.
 - **Professional Export Engine**
   - `ui/editor/ExportSheet.kt`: real `MediaCodec` resolution/FPS gating and **H.264 / H.265 (HEVC)** codec selector.
   - `ui/export/ExportScreen.kt`: wires `exportHevc` to `ExportSettings` and integrates `engine/ExportRecovery.kt` to persist pending export jobs and clean up orphaned partial files on failure/cancel.

@@ -8,8 +8,10 @@ Version: `0.1.0-beta` (`versionCode 100012` for `arm64-v8a`)
 
 | Artifact | Path | Size | SHA-256 |
 |---|---|---|---|
-| Debug APK (`arm64-v8a`) | `dist/capcraft-pro-0.1.0-beta-arm64-v8a-debug.apk` | 141 MB | `a845e065bbf27928160044dc019e2fef6600a8afdb3f9d4fcce93934f3aea450` |
-| Release APK (`arm64-v8a`) | `dist/capcraft-pro-0.1.0-beta-arm64-v8a-release.apk` | 111 MB | `fcccbb08423e82ec92f3cd96c0ba6f4536f8c6f32649f078612945bfcee4329c` |
+| Debug APK (`arm64-v8a`, from commit `eec1fa4`) | `dist/capcraft-pro-0.1.0-beta-arm64-v8a-debug.apk` | 141 MB | `a845e065bbf27928160044dc019e2fef6600a8afdb3f9d4fcce93934f3aea450` |
+| Release APK (`arm64-v8a`, latest commit) | `dist/capcraft-pro-0.1.0-beta-arm64-v8a-release.apk` | 111 MB | `5460215e3ed8efafc73613e4bb18e06685937446b2b0f95792559c065bcaa0d7` |
+
+> Note: After wiring `PerformanceMonitor.effectivePreviewScale` into `EditorScreen.kt` and fixing `selfie-segmentation.onnx`'s exact byte count (`462,352` bytes) in `ai_studio.rs`, both `:app:compileDebugKotlin` and `:app:assembleRelease` (with R8 + `lintVitalRelease`) were re-verified cleanly; `app-debug.apk` was not re-packaged on that follow-up pass.
 
 ### APK Metadata (`aapt2 dump badging`)
 - Debug package: `io.github.artcraftandroid.capcraft.debug`

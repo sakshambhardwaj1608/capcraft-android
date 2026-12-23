@@ -2,16 +2,19 @@
   <img src="docs/images/capcraft-512.png" alt="CapCraft's app icon" width="128">
 </p>
 
-<h1 align="center">CapCraft for Android</h1>
+<h1 align="center">CapCraft Pro for Android</h1>
 
 <p align="center">
-  <b>CapCraft-android is an open-source reimplementation of the CapCut android app.</b><br>
-  Many credits to the original maintainers, <a href="https://github.com/jub0t">jub0t</a> and the Concat contributors.
+  <b>CapCraft Pro upgrades <a href="https://github.com/bearcraft-studios/capcraft-android">CapCraft for Android</a> with Template Studio, ONNX AI Studio, runtime MediaCodec &amp; device capability detection, and 6 GB RAM optimization.</b><br>
+  Many credits to the original maintainers, <a href="https://github.com/jub0t">jub0t</a>, the Concat contributors, and the CapCraft contributors.
 </p>
 
 <p align="center">
-  <a href="https://github.com/artcraft-android/capcraft-android/releases"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/artcraft-android/capcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
+  <a href="LIGHTWEIGHT_MODEL_STRATEGY.md">Lightweight Model Strategy</a> ·
+  <a href="ARCHITECTURE_PLAN.md">Architecture Plan</a> ·
+  <a href="BUILD.md">Build Instructions</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="TEST_REPORT.md">Test Report</a>
 </p>
 
 <p align="center">
@@ -20,7 +23,7 @@
   <img alt="Minimum: Android 10 (API 29)" src="https://img.shields.io/badge/min-Android%2010%20%28API%2029%29-blue?style=flat">
   <img alt="Target: Android 16 (API 36)" src="https://img.shields.io/badge/target-Android%2016%20%28API%2036%29-blue?style=flat">
   <img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat">
-  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-lightblue?style=flat">
+  <img alt="Status: v0.1.0-beta" src="https://img.shields.io/badge/version-0.1.0--beta-lightblue?style=flat">
 </p>
 
 <p align="center">

@@ -287,7 +287,7 @@ pub fn list_ai_models() -> Result<Vec<AiModelRecord>, MobileError> {
         path: String::new(),
         installed: true,
         enabled: true,
-        size_bytes: 249_000,
+        size_bytes: 462_352,
         licence: "Apache-2.0".to_owned(),
         provider: "cpu".to_owned(),
         compatibility: "compatible".to_owned(),
