@@ -165,7 +165,16 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                 io.github.artcraftandroid.capcraft.engine.ExportRecovery.cleanupPartialFile(appContext, out)
                 ExportService.finish(appContext, if (cancelled) null else "Export failed")
                 scope.launch(Dispatchers.Main) {
-                    if (cancelled) onClose() else stage = Stage.Failed(message)
+                    if (cancelled) {
+                        onClose()
+                    } else if (!gif && hevc) {
+                        // Safe fallback: retry automatically with widely supported H.264
+                        vm.exportHevc = false
+                        vm.message = "H.265 failed on this device — retrying with H.264..."
+                        attempt++
+                    } else {
+                        stage = Stage.Failed(message)
+                    }
                 }
             }
         }

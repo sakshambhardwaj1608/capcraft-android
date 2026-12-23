@@ -75,6 +75,7 @@ object AppSettings {
         lowMemoryAutoTrim = p.getBoolean(KEY_LOW_MEM_TRIM, true)
         adaptiveResolution = p.getBoolean(KEY_ADAPTIVE_RES, true)
         backgroundScrubProxies = p.getBoolean(KEY_PROXY_SCRUB, true)
+        runCatching { io.github.artcraftandroid.capcraft.core.setScrubProxiesEnabled(backgroundScrubProxies) }
         experimentalNnapiTesting = p.getBoolean(KEY_EXP_NNAPI, false)
         experimental4kOverride = p.getBoolean(KEY_EXP_4K_OVERRIDE, false)
         experimentalAnimationSlots = p.getBoolean(KEY_EXP_ANIMATION, false)
@@ -124,6 +125,7 @@ object AppSettings {
     fun updateBackgroundScrubProxies(on: Boolean) {
         backgroundScrubProxies = on
         prefs?.edit()?.putBoolean(KEY_PROXY_SCRUB, on)?.apply()
+        runCatching { io.github.artcraftandroid.capcraft.core.setScrubProxiesEnabled(on) }
     }
 
     fun updateExperimentalNnapi(on: Boolean) {

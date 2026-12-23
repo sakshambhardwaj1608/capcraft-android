@@ -1698,3 +1698,72 @@ fn a_drag_shows_what_the_playhead_at_rest_will() {
         delete_project(made.path).expect("deleted");
     }
 }
+
+#[test]
+fn capcraft_pro_device_info_and_scrub_toggle_work() {
+    start();
+    let info = crate::device::native_device_info();
+    assert!(!info.arch.is_empty());
+    assert!(info.cpu_threads >= 1);
+    assert!(matches!(info.tier.as_str(), "entry" | "balanced" | "flagship"));
+    assert_eq!(info.max_concurrent_ai_models, 1);
+
+    let prev = crate::scrubs::scrub_proxies_enabled();
+    crate::scrubs::set_scrub_proxies_enabled(false);
+    assert!(!crate::scrubs::scrub_proxies_enabled());
+    crate::scrubs::set_scrub_proxies_enabled(true);
+    assert!(crate::scrubs::scrub_proxies_enabled());
+    crate::scrubs::set_scrub_proxies_enabled(prev);
+}
+
+#[test]
+fn capcraft_pro_starter_templates_and_100_slot_builder_validate() {
+    start();
+    crate::templates::ensure_starter_templates().expect("starters generated");
+    let cards = crate::templates::list_templates().expect("listed");
+    assert!(cards.len() >= 4, "expected 4 starter templates, got {}", cards.len());
+    let romantic = cards
+        .iter()
+        .find(|c| c.name == "December 2026 Romantic Memories")
+        .expect("romantic starter present");
+    assert_eq!(romantic.aspect_label, "9:16");
+    assert_eq!(romantic.slot_count, 25); // 24 photo slots + 1 music slot
+    assert!(cards.iter().any(|c| c.aspect_label == "16:9"));
+    assert!(cards.iter().any(|c| c.aspect_label == "1:1"));
+
+    let custom = crate::templates::create_custom_template(crate::templates::CustomTemplateSpec {
+        name: "Stress 100 Photos".to_owned(),
+        category: "Custom".to_owned(),
+        description: "Test".to_owned(),
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        photo_count: 100,
+        seconds_per_photo: 1.5,
+        transition_id: "concat.dissolve".to_owned(),
+        transition_seconds: 0.4,
+        filter_id: "concat.film".to_owned(),
+        opening_title: "Start".to_owned(),
+        closing_title: "End".to_owned(),
+        include_music_slot: false,
+    })
+    .expect("100-slot custom template");
+    assert_eq!(custom.slot_count, 100);
+    crate::templates::delete_template(custom.path).expect("cleanup custom");
+}
+
+#[test]
+fn capcraft_pro_project_backup_round_trips() {
+    start();
+    let made = create_project("BackupMe".to_owned(), 1080, 1920, 30).expect("made");
+    let backup = std::env::temp_dir().join(format!("capcraft-proj-backup-{}.json", std::process::id()));
+    let path_str = backup.to_string_lossy().into_owned();
+    crate::library::export_project_backup(made.path.clone(), path_str.clone()).expect("exported");
+    let restored = crate::library::import_project_backup(path_str).expect("restored");
+    assert_eq!(restored.name, "BackupMe");
+    assert_eq!((restored.width, restored.height), (1080, 1920));
+    let _ = std::fs::remove_file(&backup);
+    delete_project(made.path).expect("cleanup orig");
+    delete_project(restored.path).expect("cleanup restored");
+}
+

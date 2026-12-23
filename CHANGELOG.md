@@ -2,6 +2,26 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.2.0-beta (`versionCode 20001` / `200012` for `arm64-v8a`) — Fork Release & CapCut-Alternative Upgrades
+
+### Added
+- **Official Fork & Direct APK Downloads**: Forked from `bearcraft-studios/capcraft-android` (`https://github.com/sakshambhardwaj1608/capcraft-android`) with full upstream attribution and GitHub Releases APK download links + Obtainium link in `README.md` and `AboutScreen`.
+- **Live Custom ONNX Photo Runner** (`ai_studio.rs::run_custom_onnx_on_image` + `Run Photo` in `AiStudioScreen.kt`): Executes validated custom 4D FLOAT32 NCHW `.onnx` models offline (auto cutout mask with sigmoid detection OR RGB enhance/upscale), saves atomic PNGs to `Pictures/CapCraftPro`, unloads all other heavy AI models before loading, and drops the session immediately afterward.
+- **Template Studio Expanded to 4 Offline Starter Packs** (`templates.rs`):
+  1. **December 2026 Romantic Memories** (24 slots, 9:16, 30 fps)
+  2. **Cinematic Travel Reel** (20 slots, 16:9, 30 fps)
+  3. **Fast Beat-Sync Montage** (30 slots, 9:16, 60 fps)
+  4. **Minimal Square Gallery** (20 slots, 1:1, 30 fps)
+- **One-Tap Platform Export Presets** (`ExportSheet.kt`): **Reels 1080p**, **YT 60fps**, **4K**, and **WhatsApp (<16 MB dynamic bitrate auto-cap)**, gated by `MediaCodec`.
+- **Automatic Export Codec Fallback** (`ExportScreen.kt`): Automatically retries with H.264 if an H.265 hardware export fails.
+- **Beat-Sync Montage Builder & Direct Studio Shortcuts** (`EditorViewModel.kt`, `HomeScreen.kt`): 1-tap **Beat-Sync**, **Effects**, **Audio**, **Quick Export**, **Templates**, and **AI Studio** shortcuts.
+- **Project JSON Backup & Restore** (`library.rs::export_project_backup` / `import_project_backup`, wired in `ProjectSheet` and `SettingsScreen.kt`).
+- **Live Scrub Proxy Toggle** (`scrubs.rs::set_scrub_proxies_enabled`, wired directly to `AppSettings.backgroundScrubProxies`).
+- **Host Unit Tests** (`tests.rs`): Tests for `native_device_info`, scrub toggle, 4 starter templates, 100-slot custom template builder, and project backup round-trip.
+
+### Fixed
+- **Template transitions JSON key**: Fixed `templates.rs` from `"transition"` to `"transitionIn"` so starter & custom template transitions deserialize and render correctly in `concat-project`.
+
 ## 0.1.0-beta (`versionCode 10001`) — CapCraft Pro Upgrade
 
 ### Added

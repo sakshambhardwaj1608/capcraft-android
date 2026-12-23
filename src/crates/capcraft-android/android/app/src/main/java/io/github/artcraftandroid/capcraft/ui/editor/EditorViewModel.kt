@@ -185,9 +185,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 exportGif = false
             }
             when {
-                incoming.isEmpty() -> {}
+                incoming.isEmpty() -> openTool(then)
                 then == "collage" -> startCollage(incoming)
                 then == "autocut" -> startAutoCut(incoming)
+                then == "beatsync" -> startBeatSync(incoming)
                 else -> addToMain(incoming, atEnd = true) { openTool(then) }
             }
         }
@@ -278,6 +279,57 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 timeline = v
                 scheduleSave()
                 message = "Your video is ready - change anything you like"
+            }.onFailure { fail(it) }
+        }
+    }
+
+    /**
+     * Beat-Sync Montage: arranges up to 30 photos/videos into an energetic 1.0s-per-shot cut
+     * with punchy alternating transitions (whip-pan, zoom, flash-zoom, dissolve, blur-dissolve).
+     */
+    private fun startBeatSync(uris: List<Uri>) {
+        val s = session ?: return
+        viewModelScope.launch {
+            busy = "Building Beat-Sync Montage..."
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val ids = uris.take(30).map { uri -> s.import(Media.importUri(getApplication(), path, uri).absolutePath).id }
+                    var view = s.addToMain(ids, 0L)
+                    val order = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
+                    order.forEachIndexed { i, id ->
+                        val clip = view.rows.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@forEachIndexed
+                        val wanted = if (i % 4 == 0) 1_400_000L else 1_000_000L
+                        val spare = clip.durationUs - wanted
+                        if (spare > 80_000L) {
+                            if (clip.kind != "image") view = s.trim(id, true, spare / 2)
+                            val now = view.rows.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@forEachIndexed
+                            view = s.trim(id, false, -(now.durationUs - wanted))
+                        }
+                    }
+                    val transitions = listOf(
+                        "concat.whip-pan",
+                        "concat.zoom-transition",
+                        "capcraft.flash-zoom",
+                        "concat.rgb-split-wipe",
+                        "concat.blur-dissolve",
+                        "concat.dissolve",
+                    )
+                    val batch = org.json.JSONArray()
+                    view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).forEachIndexed { i, c ->
+                        batch.put(
+                            JSONObject().put("op", "updateClip").put("clipId", c.id)
+                                .put("patch", JSONObject().put("transitionIn", JSONObject().put("id", transitions[i % transitions.size]).put("duration", 0.25))),
+                        )
+                    }
+                    if (batch.length() > 0) view = s.applyBatch(batch.toString())
+                    view
+                }
+            }
+            busy = null
+            result.onSuccess { v ->
+                timeline = v
+                scheduleSave()
+                message = "Beat-Sync ready — add music to fine-tune beats"
             }.onFailure { fail(it) }
         }
     }
@@ -483,6 +535,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 message = "Stop on the frame you want, then Export"
             }
             "record" -> panel = Panel.Voiceover
+            "effects" -> panel = Panel.Packages("effect", Panel.Target.Layer)
+            "export" -> exportSheet = true
         }
     }
 

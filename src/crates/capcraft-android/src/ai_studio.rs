@@ -555,6 +555,263 @@ pub fn test_onnx_model(
     })
 }
 
+/// Result of running a custom `.onnx` model on a real photo frame.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CustomOnnxRunResult {
+    /// Written PNG file path.
+    pub output_path: String,
+    /// Output image width in pixels.
+    pub width: u32,
+    /// Output image height in pixels.
+    pub height: u32,
+    /// Mode used (`"enhance"` or `"cutout"`).
+    pub mode_used: String,
+    /// Actual execution provider used.
+    pub provider_used: String,
+    /// Model load time in ms.
+    pub load_ms: f64,
+    /// Inference execution time in ms.
+    pub inference_ms: f64,
+}
+
+/// Executes a validated custom single-input/single-output `.onnx` model on a
+/// photo offline (`mode`: `"auto"`, `"enhance"`, or `"cutout"`), saving an
+/// atomic PNG to `output_path`. Unloads all cached AI sessions before loading
+/// and drops this session immediately after inference to protect 6 GB RAM.
+#[uniffi::export]
+pub fn run_custom_onnx_on_image(
+    model_path: String,
+    model_id: String,
+    image_path: String,
+    output_path: String,
+    provider: String,
+    mode: String,
+) -> Result<CustomOnnxRunResult, MobileError> {
+    unload_ai_models();
+    let report = inspect::inspect_file(Path::new(&model_path)).map_err(MobileError::Failed)?;
+    if report.compatibility == Compatibility::Incompatible {
+        return Err(MobileError::Failed(report.errors.join("; ")));
+    }
+    let input = report
+        .inputs
+        .iter()
+        .find(|t| t.dtype_code == 1 && t.dims.len() == 4)
+        .ok_or_else(|| {
+            MobileError::Failed(
+                "Custom photo runner expects a 4D FLOAT32 NCHW image input tensor ([1, 3, H, W])."
+                    .to_owned(),
+            )
+        })?;
+    let output_name = report
+        .outputs
+        .first()
+        .ok_or_else(|| MobileError::Failed("Model declares no output tensors.".to_owned()))?
+        .name
+        .clone();
+
+    let (in_h, in_w) = match (input.dims.get(2), input.dims.get(3)) {
+        (Some(concat_vision::inspect::Dim::Fixed(h)), Some(concat_vision::inspect::Dim::Fixed(w))) => {
+            ((*h).clamp(16, 1024) as u32, (*w).clamp(16, 1024) as u32)
+        }
+        _ => (256u32, 256u32),
+    };
+    let channels = match input.dims.get(1) {
+        Some(concat_vision::inspect::Dim::Fixed(c)) if *c == 3 => 3usize,
+        Some(concat_vision::inspect::Dim::Fixed(c)) => {
+            return Err(MobileError::Failed(format!(
+                "Expected 3 RGB input channels, model requires {c}."
+            )));
+        }
+        _ => 3usize,
+    };
+
+    // Decode photo via engine decoder and resize to exact model input size.
+    let frame = concat_host::media::still_at(&image_path, 0.0, in_w.max(in_h).max(256))
+        .map_err(MobileError::Failed)?;
+    let pic = crate::Picture::of(frame);
+    let resized = resize_rgba(&pic.rgba, pic.width, pic.height, in_w, in_h);
+
+    let plane = (in_w as usize) * (in_h as usize);
+    let mut nchw = vec![0.0f32; channels * plane];
+    for i in 0..plane {
+        let p = i * 4;
+        nchw[i] = f32::from(resized[p]) / 255.0;
+        nchw[plane + i] = f32::from(resized[p + 1]) / 255.0;
+        nchw[2 * plane + i] = f32::from(resized[p + 2]) / 255.0;
+    }
+
+    let ep = Provider::parse(&provider);
+    let load_start = std::time::Instant::now();
+    let (mut model, used, _) = runtime::Model::from_file_with_provider(Path::new(&model_path), ep)
+        .map_err(MobileError::Failed)?;
+    let load_ms = load_start.elapsed().as_secs_f64() * 1000.0;
+
+    let infer_start = std::time::Instant::now();
+    let out_vec = model
+        .run(
+            vec![runtime::Input {
+                name: &input.name,
+                dims: vec![1, channels, in_h as usize, in_w as usize],
+                data: runtime::Data::F32(nchw),
+            }],
+            &[&output_name],
+        )
+        .map_err(MobileError::Failed)?;
+    let inference_ms = infer_start.elapsed().as_secs_f64() * 1000.0;
+    drop(model); // Immediately release session RAM.
+
+    let out = out_vec
+        .into_iter()
+        .next()
+        .ok_or_else(|| MobileError::Failed("Model produced no output tensor.".to_owned()))?;
+    let (out_c, out_h, out_w) = match out.dims.as_slice() {
+        [1, c, h, w] => (*c, *h, *w),
+        [1, h, w] => (1, *h, *w),
+        [c, h, w] if *c == 1 || *c == 3 => (*c, *h, *w),
+        other => {
+            return Err(MobileError::Failed(format!(
+                "Unsupported output tensor shape {other:?}; expected [1,1,H,W] or [1,3,H,W]."
+            )));
+        }
+    };
+    if out_h == 0 || out_w == 0 || out_h > 4096 || out_w > 4096 {
+        return Err(MobileError::Failed(format!(
+            "Output spatial dimensions {out_w}x{out_h} are outside safe mobile limits."
+        )));
+    }
+
+    let req_mode = mode.to_ascii_lowercase();
+    let is_mask = req_mode == "cutout" || (req_mode == "auto" && out_c == 1);
+    let mode_used = if is_mask { "cutout" } else { "enhance" };
+    let out_plane = out_h * out_w;
+
+    let mut rgba_out = vec![255u8; out_plane * 4];
+    if is_mask {
+        let base = if out_w as u32 == in_w && out_h as u32 == in_h {
+            resized
+        } else {
+            resize_rgba(&pic.rgba, pic.width, pic.height, out_w as u32, out_h as u32)
+        };
+        let min_v = out.data.iter().copied().fold(f32::INFINITY, f32::min);
+        let max_v = out.data.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let needs_sigmoid = min_v < -0.05 || max_v > 1.05;
+        for i in 0..out_plane {
+            let raw = *out.data.get(i).unwrap_or(&0.0);
+            let alpha = if needs_sigmoid {
+                1.0 / (1.0 + (-raw).exp())
+            } else {
+                raw
+            }
+            .clamp(0.0, 1.0);
+            let p = i * 4;
+            rgba_out[p] = base[p];
+            rgba_out[p + 1] = base[p + 1];
+            rgba_out[p + 2] = base[p + 2];
+            rgba_out[p + 3] = (alpha * 255.0).round() as u8;
+        }
+    } else if out_c >= 3 {
+        let min_v = out.data.iter().copied().fold(f32::INFINITY, f32::min);
+        let signed = min_v < -0.05;
+        for i in 0..out_plane {
+            let r = *out.data.get(i).unwrap_or(&0.0);
+            let g = *out.data.get(out_plane + i).unwrap_or(&0.0);
+            let b = *out.data.get(2 * out_plane + i).unwrap_or(&0.0);
+            let norm = |v: f32| {
+                let s = if signed { (v + 1.0) * 0.5 } else { v };
+                (s.clamp(0.0, 1.0) * 255.0).round() as u8
+            };
+            let p = i * 4;
+            rgba_out[p] = norm(r);
+            rgba_out[p + 1] = norm(g);
+            rgba_out[p + 2] = norm(b);
+            rgba_out[p + 3] = 255;
+        }
+    } else {
+        return Err(MobileError::Failed(
+            "Model returned 1 channel; choose 'cutout' mode for mask models.".to_owned(),
+        ));
+    }
+
+    write_png_atomic(Path::new(&output_path), out_w as u32, out_h as u32, &rgba_out)?;
+
+    if model_id.starts_with("custom.")
+        && let Ok(mut registry) = load_registry()
+        && let Some(entry) = registry.iter_mut().find(|m| m.id == model_id)
+    {
+        entry.last_load_ms = load_ms;
+        entry.last_inference_ms = inference_ms;
+        entry.provider = ep.as_str().to_owned();
+        entry.updated_ms = now_ms();
+        let _ = save_registry(&registry);
+    }
+
+    Ok(CustomOnnxRunResult {
+        output_path,
+        width: out_w as u32,
+        height: out_h as u32,
+        mode_used: mode_used.to_owned(),
+        provider_used: used.to_owned(),
+        load_ms,
+        inference_ms,
+    })
+}
+
+fn resize_rgba(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
+    if sw == dw && sh == dh && src.len() >= (sw as usize) * (sh as usize) * 4 {
+        return src[..(sw as usize) * (sh as usize) * 4].to_vec();
+    }
+    let mut dst = vec![0u8; (dw as usize) * (dh as usize) * 4];
+    if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
+        return dst;
+    }
+    let sx_scale = sw as f32 / dw as f32;
+    let sy_scale = sh as f32 / dh as f32;
+    for y in 0..dh {
+        let fy = ((y as f32 + 0.5) * sy_scale - 0.5).clamp(0.0, (sh - 1) as f32);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(sh as usize - 1);
+        let wy = fy - y0 as f32;
+        for x in 0..dw {
+            let fx = ((x as f32 + 0.5) * sx_scale - 0.5).clamp(0.0, (sw - 1) as f32);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(sw as usize - 1);
+            let wx = fx - x0 as f32;
+            let di = ((y * dw + x) as usize) * 4;
+            for c in 0..4 {
+                let p00 = f32::from(*src.get((y0 * sw as usize + x0) * 4 + c).unwrap_or(&0));
+                let p10 = f32::from(*src.get((y0 * sw as usize + x1) * 4 + c).unwrap_or(&0));
+                let p01 = f32::from(*src.get((y1 * sw as usize + x0) * 4 + c).unwrap_or(&0));
+                let p11 = f32::from(*src.get((y1 * sw as usize + x1) * 4 + c).unwrap_or(&0));
+                let top = p00 + (p10 - p00) * wx;
+                let bot = p01 + (p11 - p01) * wx;
+                dst[di + c] = (top + (bot - top) * wy).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    dst
+}
+
+fn write_png_atomic(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), MobileError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("could not create output dir: {e}"))?;
+    }
+    let part = path.with_extension("png.part");
+    let file =
+        std::fs::File::create(&part).map_err(|e| format!("could not create {}: {e}", part.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder
+        .write_header()
+        .map_err(|e| format!("could not write PNG header: {e}"))?;
+    writer
+        .write_image_data(rgba)
+        .map_err(|e| format!("could not encode PNG pixels: {e}"))?;
+    drop(writer);
+    std::fs::rename(&part, path).map_err(|e| format!("could not save PNG: {e}"))?;
+    Ok(())
+}
+
 /// Releases all cached AI sessions (cutout, brush, super-resolution) and trims
 /// monitor frame buffers to recover memory immediately.
 #[uniffi::export]

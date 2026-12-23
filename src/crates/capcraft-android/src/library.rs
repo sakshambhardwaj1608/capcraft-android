@@ -252,6 +252,41 @@ pub fn restore_project(path: String) -> Result<ProjectSummary, MobileError> {
     summary(&place)
 }
 
+/// Exports a project's timeline manifest (`concat.json`) as a portable JSON backup.
+#[uniffi::export]
+pub fn export_project_backup(path: String, dest_path: String) -> Result<String, MobileError> {
+    let folder = inside_library(&path)?;
+    let document = projects::read_document(&folder.to_string_lossy())?
+        .ok_or_else(|| MobileError::Failed("That project has no document.".to_owned()))?;
+    let bytes = serde_json::to_vec_pretty(&document)
+        .map_err(|e| MobileError::Failed(format!("could not encode project: {e}")))?;
+    if let Some(parent) = Path::new(&dest_path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(&dest_path, bytes)
+        .map_err(|e| MobileError::Failed(format!("could not write backup: {e}")))?;
+    Ok(dest_path)
+}
+
+/// Imports a project manifest JSON backup into the library after validating it
+/// through `concat_project::from_document`.
+#[uniffi::export]
+pub fn import_project_backup(source_path: String) -> Result<ProjectSummary, MobileError> {
+    let bytes = std::fs::read(&source_path)
+        .map_err(|e| MobileError::Failed(format!("could not read backup: {e}")))?;
+    let doc: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| MobileError::Failed(format!("invalid project JSON: {e}")))?;
+    if concat_project::from_document(&doc).is_none() {
+        return Err(MobileError::Failed(
+            "This project backup is incompatible with this engine version.".to_owned(),
+        ));
+    }
+    let root = &context()?.projects;
+    let folder = fresh_folder(root)?;
+    projects::save(&folder.to_string_lossy(), &doc)?;
+    summary(&folder)
+}
+
 /// `path` as a project folder directly in the trash, or an error.
 fn inside_trash(path: &str) -> Result<PathBuf, MobileError> {
     let root = std::fs::canonicalize(trash_root()?)

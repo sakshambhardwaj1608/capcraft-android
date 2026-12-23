@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.core.AiModelRecord
 import io.github.artcraftandroid.capcraft.core.AiStorageSummary
+import io.github.artcraftandroid.capcraft.core.CustomOnnxRunResult
 import io.github.artcraftandroid.capcraft.core.OnnxInspectionView
 import io.github.artcraftandroid.capcraft.core.OnnxTestResultView
 import io.github.artcraftandroid.capcraft.core.aiStorageSummary
@@ -63,6 +65,7 @@ import io.github.artcraftandroid.capcraft.core.deleteCustomModel
 import io.github.artcraftandroid.capcraft.core.importCustomOnnxModel
 import io.github.artcraftandroid.capcraft.core.inspectOnnxModel
 import io.github.artcraftandroid.capcraft.core.listAiModels
+import io.github.artcraftandroid.capcraft.core.runCustomOnnxOnImage
 import io.github.artcraftandroid.capcraft.core.testOnnxModel
 import io.github.artcraftandroid.capcraft.core.unloadAiModels
 import io.github.artcraftandroid.capcraft.core.updateCustomModel
@@ -86,6 +89,7 @@ import kotlinx.coroutines.withContext
  * - Real protobuf metadata inspection, op validation, tensor shape/dtype inspection
  * - Import custom `.onnx` files with versioning, category, enable/disable, storage management
  * - Safe single-model execution with CPU default, XNNPACK option, optional NNAPI compatibility test
+ * - Live Run-on-Photo inference (auto cutout / enhance / upscale) saved to Pictures/CapCraftPro
  * - Live inference benchmark & RAM/thermal monitoring with one-tap memory release
  */
 @Composable
@@ -100,6 +104,45 @@ fun AiStudioScreen(onToast: (String) -> Unit) {
     var inspectSheet by remember { mutableStateOf<Pair<String, OnnxInspectionView>?>(null) }
     var pendingImport by remember { mutableStateOf<Triple<File, String, OnnxInspectionView>?>(null) }
     var lastTest by remember { mutableStateOf<Pair<String, OnnxTestResultView>?>(null) }
+    var runTargetModel by remember { mutableStateOf<AiModelRecord?>(null) }
+    var lastRunResult by remember { mutableStateOf<Pair<String, CustomOnnxRunResult>?>(null) }
+
+    val photoRunLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? ->
+        val model = runTargetModel
+        runTargetModel = null
+        if (uri == null || model == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = "Running ${model.name} on photo..."
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val inFile = File(context.cacheDir, "onnx-in-${System.currentTimeMillis()}.jpg")
+                    val outFile = File(context.cacheDir, "onnx-out-${System.currentTimeMillis()}.png")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        inFile.outputStream().use { out -> input.copyTo(out) }
+                    } ?: error("Could not read photo.")
+                    val run = runCustomOnnxOnImage(
+                        modelPath = model.path,
+                        modelId = model.id,
+                        imagePath = inFile.absolutePath,
+                        outputPath = outFile.absolutePath,
+                        provider = AppSettings.aiProvider,
+                        mode = "auto",
+                    )
+                    inFile.delete()
+                    savePngToGallery(context, outFile, "CapCraftPro_${System.currentTimeMillis()}.png")
+                    run
+                }
+            }
+            busy = null
+            profile = DeviceCapabilities.liveSnapshot(context)
+            res.onSuccess {
+                lastRunResult = model.name to it
+                refresh++
+            }.onFailure { onToast("Run failed: ${it.userMessage}") }
+        }
+    }
 
     LaunchedEffect(refresh) {
         profile = DeviceCapabilities.liveSnapshot(context)
@@ -259,6 +302,18 @@ fun AiStudioScreen(onToast: (String) -> Unit) {
                                 }.onFailure { onToast("Test failed: ${it.userMessage}") }
                             }
                         },
+                        onRunPhoto = {
+                            if (model.path.isBlank()) {
+                                onToast("Download or import the .onnx file first.")
+                                return@ModelCard
+                            }
+                            runTargetModel = model
+                            photoRunLauncher.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
                         onDelete = {
                             scope.launch {
                                 withContext(Threads.commands) {
@@ -324,6 +379,10 @@ fun AiStudioScreen(onToast: (String) -> Unit) {
             TestResultDialog(name = name, result = res, onDismiss = { lastTest = null })
         }
 
+        lastRunResult?.let { (name, res) ->
+            PhotoRunResultDialog(name = name, result = res, onDismiss = { lastRunResult = null })
+        }
+
         busy?.let { label ->
             Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
                 Column(
@@ -345,6 +404,7 @@ private fun ModelCard(
     onToggle: (Boolean) -> Unit,
     onInspect: () -> Unit,
     onTest: () -> Unit,
+    onRunPhoto: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val compatColor = when (model.compatibility) {
@@ -398,10 +458,11 @@ private fun ModelCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (model.path.isNotBlank()) {
                     SmallBtn("Inspect", Modifier.weight(1f), onInspect)
-                    SmallBtn("Test Inference", Modifier.weight(1f), onTest, accent = true)
+                    SmallBtn("Test", Modifier.weight(0.9f), onTest)
+                    SmallBtn("Run Photo", Modifier.weight(1.1f), onRunPhoto, accent = true)
                 }
                 if (model.source == "custom") {
-                    SmallBtn("Delete", Modifier.width(72.dp), onDelete, danger = true)
+                    SmallBtn("Delete", Modifier.width(64.dp), onDelete, danger = true)
                 }
             }
         }
@@ -610,6 +671,50 @@ private fun FieldBox(label: String, value: String, onChange: (String) -> Unit) {
                 cursorBrush = SolidColor(Palette.Accent),
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@Composable
+private fun PhotoRunResultDialog(name: String, result: CustomOnnxRunResult, onDismiss: () -> Unit) {
+    val preview = remember(result.outputPath) {
+        runCatching { android.graphics.BitmapFactory.decodeFile(result.outputPath) }.getOrNull()
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(24.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel).clickable(enabled = false) {}.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Saved to Pictures/CapCraftPro", style = Type.Title.copy(color = Color(0xFF4ADE80)))
+            Spacer(Modifier.height(4.dp))
+            Text("$name · ${result.modeUsed.uppercase()} · ${result.width}×${result.height}", style = Type.Small)
+            Spacer(Modifier.height(10.dp))
+            preview?.let {
+                androidx.compose.foundation.Image(
+                    bitmap = it.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            Text("Provider: ${result.providerUsed.uppercase()} · Load ${"%.0f".format(result.loadMs)} ms · Infer ${"%.0f".format(result.inferenceMs)} ms", style = Type.Tiny)
+            Spacer(Modifier.height(14.dp))
+            SmallBtn("Done", Modifier.fillMaxWidth(), onDismiss, accent = true)
+        }
+    }
+}
+
+private fun savePngToGallery(context: android.content.Context, file: File, displayName: String) {
+    runCatching {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CapCraftPro")
+        }
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            file.inputStream().use { input -> input.copyTo(out) }
         }
     }
 }

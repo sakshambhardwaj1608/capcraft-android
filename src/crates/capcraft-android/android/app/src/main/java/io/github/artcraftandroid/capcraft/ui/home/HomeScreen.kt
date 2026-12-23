@@ -186,16 +186,19 @@ private class Shortcut(val id: String, val label: String, val icon: ImageVector,
 private val SHORTCUTS = listOf(
     Shortcut("templates", "Templates", LucideIcons.LayoutTemplate, videoOnly = false),
     Shortcut("aistudio", "AI Studio", LucideIcons.Sparkles, videoOnly = false),
+    Shortcut("beatsync", "Beat-Sync", LucideIcons.Music, videoOnly = false),
+    Shortcut("effects", "Effects", LucideIcons.WandSparkles, videoOnly = false),
+    Shortcut("audiotools", "Audio tools", LucideIcons.AudioLines),
+    Shortcut("export", "Quick Export", LucideIcons.Upload, videoOnly = false),
     Shortcut("autocut", "AutoCut", LucideIcons.Clapperboard, videoOnly = false),
     Shortcut("retouch", "Retouch", LucideIcons.Smile, videoOnly = false),
     Shortcut("phototools", "Photo tools", LucideIcons.Image, videoOnly = false),
     Shortcut("camera", "Shoot and record", LucideIcons.Camera),
-    Shortcut("enhance", "Auto enhance", LucideIcons.WandSparkles, videoOnly = false),
+    Shortcut("enhance", "Auto enhance", LucideIcons.SlidersHorizontal, videoOnly = false),
     Shortcut("cover", "Cover maker", LucideIcons.ImagePlay),
     Shortcut("captions", "Auto captions", LucideIcons.Captions),
     Shortcut("removebg", "Remove background", LucideIcons.UserRoundX, videoOnly = false),
     Shortcut("speed", "Adjust speed", LucideIcons.Gauge),
-    Shortcut("audiotools", "Audio tools", LucideIcons.AudioLines),
 )
 
 /** Photo tools' list: each a tool, with what it does in a line. */
@@ -490,6 +493,21 @@ fun HomeScreen(
                         runCatching { withContext(Threads.commands) { duplicateProject(p.path, p.name) } }
                             .onFailure { message = it.userMessage }
                         refresh++
+                    }
+                },
+                onBackup = {
+                    menuFor = null
+                    scope.launch {
+                        val res = withContext(Threads.commands) {
+                            runCatching {
+                                val outDir = java.io.File(homeContext.getExternalFilesDir(null) ?: homeContext.filesDir, "project-backups").apply { mkdirs() }
+                                val safe = p.name.replace(Regex("[^A-Za-z0-9_-]+"), "_").ifBlank { "project" }
+                                val target = java.io.File(outDir, "$safe-${System.currentTimeMillis()}.json")
+                                io.github.artcraftandroid.capcraft.core.exportProjectBackup(p.path, target.absolutePath)
+                            }
+                        }
+                        res.onSuccess { message = "Backed up to ${java.io.File(it).name}" }
+                            .onFailure { message = it.userMessage }
                     }
                 },
                 onDelete = { menuFor = null; deleting = p },
@@ -1121,8 +1139,8 @@ private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> U
     }
 }
 
-/** Where the app's source lives. */
-private const val SOURCE_URL = "https://github.com/artcraft-android/capcraft-android"
+/** Where the app's source lives (fork of bearcraft-studios/capcraft-android). */
+private const val SOURCE_URL = "https://github.com/sakshambhardwaj1608/capcraft-android"
 
 /** What CapCraft is, who made the engine under it, and that it is nobody else's app. */
 @Composable
@@ -1137,8 +1155,9 @@ private fun AboutScreen(onBack: () -> Unit) {
             Text("Version $version", style = ink(13f, color = Home.Muted))
             Spacer(Modifier.height(28.dp))
             Text(
-                "A free video editor that keeps your work on your phone. Built on Concat's engine; free " +
-                    "software under the GNU Affero General Public License, version 3 or later.",
+                "A free, offline-first video editor that keeps your work on your phone. Forked from " +
+                    "bearcraft-studios/capcraft-android and built on Concat's engine (jub0t & contributors); " +
+                    "free software under the GNU Affero General Public License, version 3 or later.",
                 style = ink(13f, color = Home.Muted).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
             )
             Spacer(Modifier.height(16.dp))
@@ -1280,7 +1299,7 @@ private fun TrashSheet(p: ProjectSummary, onDismiss: () -> Unit, onRestore: () -
 
 /** A project's menu: its cover and name at the top, then one row an action. */
 @Composable
-private fun ProjectSheet(p: ProjectSummary, onDismiss: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
+private fun ProjectSheet(p: ProjectSummary, onDismiss: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onBackup: () -> Unit, onDelete: () -> Unit) {
     val cover = rememberCover(p)
     Scrim(onDismiss, Alignment.BottomCenter) {
         Column(
@@ -1302,6 +1321,7 @@ private fun ProjectSheet(p: ProjectSummary, onDismiss: () -> Unit, onRename: () 
             Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).height(1.dp).background(Home.Hairline))
             SheetRow(LucideIcons.Pencil, "Rename", onRename)
             SheetRow(LucideIcons.Copy, "Duplicate", onDuplicate)
+            SheetRow(LucideIcons.Upload, "Export backup (.json)", onBackup)
             SheetRow(LucideIcons.Trash2, "Delete", onDelete)
         }
     }

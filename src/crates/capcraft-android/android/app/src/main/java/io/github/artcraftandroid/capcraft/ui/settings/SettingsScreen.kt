@@ -184,6 +184,25 @@ fun ProSettingsScreen(
         }
     }
 
+    val projectRestoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tmp = File(context.cacheDir, "proj-restore-${System.currentTimeMillis()}.json")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { out -> input.copyTo(out) }
+                    } ?: error("Could not read project backup.")
+                    val restored = io.github.artcraftandroid.capcraft.core.importProjectBackup(tmp.absolutePath)
+                    tmp.delete()
+                    restored
+                }
+            }
+            res.onSuccess { onToast("Restored project \"${it.name}\"") }
+                .onFailure { onToast(it.userMessage) }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -353,6 +372,9 @@ fun ProSettingsScreen(
             }
             NavRow("Restore templates backup", "Import JSON") {
                 restoreLauncher.launch(arrayOf("application/json", "*/*"))
+            }
+            NavRow("Restore project backup", "Import JSON") {
+                projectRestoreLauncher.launch(arrayOf("application/json", "*/*"))
             }
         }
 

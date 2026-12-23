@@ -133,6 +133,46 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
             val context = androidx.compose.ui.platform.LocalContext.current
             val profile = remember { io.github.artcraftandroid.capcraft.engine.DeviceCapabilities.detect(context) }
             val codecCap = profile.codecFor(vm.exportHevc)
+            // One-tap platform presets (Reels/Shorts, YouTube 1080p60, YouTube 4K, WhatsApp <16 MB)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            ) {
+                val durSec = (t.durationUs / 1e6).coerceAtLeast(1.0)
+                listOf(
+                    "Reels 1080p" to Triple(1080, 30, null as Int?),
+                    "YT 60fps" to Triple(1080, 60, null as Int?),
+                    "4K" to Triple(2160, 30, null as Int?),
+                    "WhatsApp" to Triple(720, 30, ((14.5 * 8 * 1000 / durSec) - 128).toInt().div(1000).coerceIn(1, 10)),
+                ).forEach { (label, preset) ->
+                    val (pRes, pFps, pMbps) = preset
+                    val supported = codecCap.supports(pRes, pFps)
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(Palette.Chip)
+                            .clickable {
+                                if (!supported && !io.github.artcraftandroid.capcraft.engine.AppSettings.experimental4kOverride) {
+                                    vm.message = "$label (${resolutionLabel(pRes)}@${pFps}) unsupported by ${codecCap.label}"
+                                } else {
+                                    vm.exportResolution = pRes
+                                    vm.exportFps = pFps
+                                    vm.exportMbps = pMbps
+                                    vm.message = if (label == "WhatsApp") "WhatsApp preset: ~14.5 MB target" else "$label preset applied"
+                                }
+                            }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            maxLines = 1,
+                            style = Type.Tiny.copy(
+                                color = if (supported) Palette.DockText else Palette.TextTertiary,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                    }
+                }
+            }
             val res = exportResolutionOf(vm)
             val r = RESOLUTIONS.indexOf(res).coerceAtLeast(0)
             val resSupported = codecCap.supports(res, vm.exportFps)

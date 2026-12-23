@@ -8,9 +8,24 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use concat_host::session::Session;
 use concat_project::model::MediaKind;
+
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Enables or pauses background scrub-proxy generation (controlled by Settings).
+#[uniffi::export]
+pub fn set_scrub_proxies_enabled(enabled: bool) {
+    ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+/// Whether background scrub-proxy generation is currently enabled.
+#[uniffi::export]
+pub fn scrub_proxies_enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
 
 /// One video a copy is made from: its path, size, the range it is read as
 /// and whether it is HDR.
@@ -47,6 +62,9 @@ fn videos(session: &Session) -> Vec<(String, Video)> {
 /// Queues the copy of every video not in `seen`, then adds it there. A
 /// copy already written is adopted at once.
 pub(crate) fn see_to(session: &Session, seen: &mut HashSet<String>) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
     let project = Path::new(session.path());
     for (id, video) in videos(session) {
         if seen.insert(id) {

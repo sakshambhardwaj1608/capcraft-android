@@ -205,7 +205,7 @@ fun TemplateStudioScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Template Studio", style = TextStyle(color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold))
-                    Text("Reusable 20–100 photo edits · Offline", style = Type.Small)
+                    Text("4 starter packs · 20–100 photo slots · Offline", style = Type.Small)
                 }
                 Box(
                     Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.Card)

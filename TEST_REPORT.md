@@ -1,17 +1,17 @@
 # CapCraft Pro — Test & Build Verification Report
 
 Date: 2026-12-23
-Branch: `feat/capcraft-pro`
-Version: `0.1.0-beta` (`versionCode 100012` for `arm64-v8a`)
+Branch: `feat/capcraft-pro` / `main` (fork: `sakshambhardwaj1608/capcraft-android`)
+Version: `0.2.0-beta` (`versionCode 200012` for `arm64-v8a`)
 
 ## 1. Build Artifacts (Verified)
 
 | Artifact | Path | Size | SHA-256 |
 |---|---|---|---|
-| Debug APK (`arm64-v8a`, from commit `eec1fa4`) | `dist/capcraft-pro-0.1.0-beta-arm64-v8a-debug.apk` | 141 MB | `a845e065bbf27928160044dc019e2fef6600a8afdb3f9d4fcce93934f3aea450` |
-| Release APK (`arm64-v8a`, latest commit) | `dist/capcraft-pro-0.1.0-beta-arm64-v8a-release.apk` | 111 MB | `5460215e3ed8efafc73613e4bb18e06685937446b2b0f95792559c065bcaa0d7` |
+| Debug APK (`arm64-v8a`, `v0.2.0-beta`) | `dist/capcraft-pro-0.2.0-beta-arm64-v8a-debug.apk` | 141 MB | `d5ecf4af3609af317de6411ca1a490a47162461a30f16a8db8db2ff0c2b3c310` |
+| Release APK (`arm64-v8a`, `v0.2.0-beta`) | `dist/capcraft-pro-0.2.0-beta-arm64-v8a-release.apk` | 111 MB | `138c67c7ae096ee7610110c53f2ff1b7f8bab03936e973c37fec5386300cf9c3` |
 
-> Note: After wiring `PerformanceMonitor.effectivePreviewScale` into `EditorScreen.kt` and fixing `selfie-segmentation.onnx`'s exact byte count (`462,352` bytes) in `ai_studio.rs`, both `:app:compileDebugKotlin` and `:app:assembleRelease` (with R8 + `lintVitalRelease`) were re-verified cleanly; `app-debug.apk` was not re-packaged on that follow-up pass.
+> Both APKs (`assembleDebug` and `assembleRelease` with R8 + `lintVitalRelease`) were built cleanly from the latest `v0.2.0-beta` source tree including `run_custom_onnx_on_image`, the 4 starter templates (`transitionIn` fix), platform export presets, HEVC→H.264 auto-fallback, Beat-Sync Montage, project JSON backup/restore, and the live scrub proxy toggle.
 
 ### APK Metadata (`aapt2 dump badging`)
 - Debug package: `io.github.artcraftandroid.capcraft.debug`

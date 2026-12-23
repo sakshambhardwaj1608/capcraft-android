@@ -147,8 +147,12 @@ struct TemplateBackup {
     templates: Vec<PortableTemplate>,
 }
 
-/// Ensures the built-in **"December 2026 Romantic Memories"** starter template
-/// exists in the user's local template library. Idempotent and fully offline.
+/// Ensures the built-in offline starter template pack exists in the user's
+/// local template library:
+/// 1. **December 2026 Romantic Memories** (24 slots, 9:16)
+/// 2. **Cinematic Travel Reel** (20 slots, 16:9)
+/// 3. **Fast Beat-Sync Montage** (30 slots, 9:16)
+/// 4. **Minimal Square Gallery** (20 slots, 1:1)
 #[uniffi::export]
 pub fn ensure_starter_templates() -> Result<(), MobileError> {
     let config = &context()?.dirs.config;
@@ -156,33 +160,115 @@ pub fn ensure_starter_templates() -> Result<(), MobileError> {
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
 
-    let romantic_name = "December 2026 Romantic Memories";
-    let romantic_dir = dir.join(projects::folder_name(romantic_name));
-    if !romantic_dir.join(MANIFEST).is_file() {
-        let spec = CustomTemplateSpec {
-            name: romantic_name.to_owned(),
-            category: "Romantic".to_owned(),
-            description: "24-photo vertical love story with soft dissolve, heart, and film-burn transitions, warm dreamy colour grade, chapter titles, and music slot."
-                .to_owned(),
-            width: 1080,
-            height: 1920,
-            fps: 30,
-            photo_count: 24,
-            seconds_per_photo: 2.5,
-            transition_id: "concat.blur-dissolve".to_owned(),
-            transition_seconds: 0.7,
-            filter_id: "concat.daydream".to_owned(),
-            opening_title: "December 2026\nRomantic Memories".to_owned(),
-            closing_title: "Forever Us ♥\nDec 2026".to_owned(),
-            include_music_slot: true,
-        };
-        write_custom_bundle(config, &spec, true, &[
-            "capcraft.soft-mix",
-            "concat.blur-dissolve",
-            "capcraft.heart",
-            "concat.film-burn",
-            "concat.dissolve",
-        ])?;
+    let starters: &[(&str, CustomTemplateSpec, &[&str])] = &[
+        (
+            "December 2026 Romantic Memories",
+            CustomTemplateSpec {
+                name: "December 2026 Romantic Memories".to_owned(),
+                category: "Romantic".to_owned(),
+                description: "24-photo vertical love story with soft dissolve, heart, and film-burn transitions, warm dreamy colour grade, chapter titles, and music slot.".to_owned(),
+                width: 1080,
+                height: 1920,
+                fps: 30,
+                photo_count: 24,
+                seconds_per_photo: 2.5,
+                transition_id: "concat.blur-dissolve".to_owned(),
+                transition_seconds: 0.7,
+                filter_id: "concat.daydream".to_owned(),
+                opening_title: "December 2026\nRomantic Memories".to_owned(),
+                closing_title: "Forever Us ♥\nDec 2026".to_owned(),
+                include_music_slot: true,
+            },
+            &[
+                "capcraft.soft-mix",
+                "concat.blur-dissolve",
+                "capcraft.heart",
+                "concat.film-burn",
+                "concat.dissolve",
+            ],
+        ),
+        (
+            "Cinematic Travel Reel",
+            CustomTemplateSpec {
+                name: "Cinematic Travel Reel".to_owned(),
+                category: "Travel".to_owned(),
+                description: "20-shot widescreen 16:9 adventure reel with whip-pan, zoom blur, and light-leak transitions plus teal-orange cinema grade.".to_owned(),
+                width: 1920,
+                height: 1080,
+                fps: 30,
+                photo_count: 20,
+                seconds_per_photo: 2.2,
+                transition_id: "concat.whip-pan".to_owned(),
+                transition_seconds: 0.5,
+                filter_id: "concat.teal-orange".to_owned(),
+                opening_title: "THE JOURNEY\n2026".to_owned(),
+                closing_title: "Until Next Time".to_owned(),
+                include_music_slot: true,
+            },
+            &[
+                "concat.whip-pan",
+                "concat.zoom-blur-transition",
+                "concat.light-leak-transition",
+                "concat.dissolve",
+            ],
+        ),
+        (
+            "Fast Beat-Sync Montage",
+            CustomTemplateSpec {
+                name: "Fast Beat-Sync Montage".to_owned(),
+                category: "Beat-Sync".to_owned(),
+                description: "30-slot high-energy Reels/Shorts cut with flash-zoom, RGB split wipe, and camera-shake transitions for punchy music edits.".to_owned(),
+                width: 1080,
+                height: 1920,
+                fps: 60,
+                photo_count: 30,
+                seconds_per_photo: 1.0,
+                transition_id: "concat.zoom-transition".to_owned(),
+                transition_seconds: 0.25,
+                filter_id: "capcraft.neon-night".to_owned(),
+                opening_title: "READY?".to_owned(),
+                closing_title: "CAPCRAFT PRO".to_owned(),
+                include_music_slot: true,
+            },
+            &[
+                "concat.zoom-transition",
+                "capcraft.flash-zoom",
+                "concat.rgb-split-wipe",
+                "capcraft.camera-shake",
+            ],
+        ),
+        (
+            "Minimal Square Gallery",
+            CustomTemplateSpec {
+                name: "Minimal Square Gallery".to_owned(),
+                category: "Minimal".to_owned(),
+                description: "20-photo 1:1 editorial carousel with clean dissolve, push, slide, and fade-white transitions under a classic film grade.".to_owned(),
+                width: 1080,
+                height: 1080,
+                fps: 30,
+                photo_count: 20,
+                seconds_per_photo: 2.0,
+                transition_id: "concat.dissolve".to_owned(),
+                transition_seconds: 0.5,
+                filter_id: "concat.film".to_owned(),
+                opening_title: "2026 Highlights".to_owned(),
+                closing_title: "End.".to_owned(),
+                include_music_slot: true,
+            },
+            &[
+                "concat.dissolve",
+                "concat.push",
+                "concat.slide",
+                "concat.fade-white",
+            ],
+        ),
+    ];
+
+    for (name, spec, cycle) in starters {
+        let folder = dir.join(projects::folder_name(name));
+        if !folder.join(MANIFEST).is_file() {
+            write_custom_bundle(config, spec, true, cycle)?;
+        }
     }
     Ok(())
 }
@@ -645,7 +731,7 @@ fn write_custom_bundle(
             "opacity": 1.0,
             "speed": 1.0,
             "preservePitch": true,
-            "transition": transition,
+            "transitionIn": transition,
             "filters": [],
             "videoEffects": []
         }));
