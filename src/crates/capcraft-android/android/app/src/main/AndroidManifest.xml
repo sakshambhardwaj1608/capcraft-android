@@ -3,6 +3,8 @@
 
     <!-- downloading the speech and cutout models, only when the user asks for those features -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- detecting offline mode cleanly so editor and local ONNX stay non-blocking -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- voice-overs -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- the media picker's grid of the phone's videos and photos, and files other apps open with

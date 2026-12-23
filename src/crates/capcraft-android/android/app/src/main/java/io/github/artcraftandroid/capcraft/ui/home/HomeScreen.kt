@@ -409,6 +409,7 @@ fun HomeScreen(
                     )
                     3 -> io.github.artcraftandroid.capcraft.ui.ai.AiStudioScreen(
                         onToast = { message = it },
+                        onOpenTemplates = { tab = 2 },
                     )
                     else -> {
                         var cacheSz by remember { mutableStateOf<Long?>(null) }
@@ -1043,7 +1044,9 @@ private fun BottomBar(tab: Int, latest: ProjectSummary?, onTab: (Int) -> Unit) {
             listOf(
                 Triple("Edit", LucideIcons.Scissors, 0),
                 Triple("Projects", LucideIcons.Folder, 1),
-                Triple("Me", LucideIcons.UserRound, 2),
+                Triple("Templates", LucideIcons.LayoutTemplate, 2),
+                Triple("AI Studio", LucideIcons.Sparkles, 3),
+                Triple("Settings", LucideIcons.Settings, 4),
             ).forEach { (label, icon, i) ->
                 val on = tab == i
                 Column(
@@ -1052,18 +1055,23 @@ private fun BottomBar(tab: Int, latest: ProjectSummary?, onTab: (Int) -> Unit) {
                     verticalArrangement = Arrangement.Center,
                 ) {
                     when {
-                        i == 1 && on -> Glyph(MaterialIcons.FolderFill, Home.Ink, size = 25.dp)
-                        i == 0 && on -> Glyph(MaterialIcons.ContentCut, Home.Ink, size = 24.dp)
+                        i == 1 && on -> Glyph(MaterialIcons.FolderFill, Palette.Accent, size = 23.dp)
+                        i == 0 && on -> Glyph(MaterialIcons.ContentCut, Palette.Accent, size = 22.dp)
                         i == 1 && cover != null -> Image(
                             cover.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(23.dp).clip(RoundedCornerShape(6.dp)),
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)),
                         )
-                        else -> Glyph(icon, if (on) Home.Ink else Home.Muted, size = 23.dp)
+                        else -> Glyph(icon, if (on) Palette.Accent else Home.Muted, size = 21.dp)
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(label, style = ink(11f, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Home.Ink else Home.Muted))
+                    Text(
+                        label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = ink(10f, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Palette.Accent else Home.Muted),
+                    )
                 }
             }
         }

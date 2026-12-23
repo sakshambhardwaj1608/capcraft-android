@@ -24,6 +24,7 @@ class CapCraftApplication : Application() {
         scope.async {
             runCatching {
                 AppSettings.init(this@CapCraftApplication)
+                io.github.artcraftandroid.capcraft.ai.AiStudioManager.init(this@CapCraftApplication)
                 // Rust's temporary folder and home on Android are not the app's own: point them at
                 // it before the library first reads them.
                 Os.setenv("TMPDIR", cacheDir.absolutePath, true)

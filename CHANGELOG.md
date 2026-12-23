@@ -2,6 +2,28 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.3.0-beta (`versionCode 30001` / `300012` for `arm64-v8a`) — AI Studio & Multi-Provider BYOK Integration
+
+### Added
+- **Multi-Provider AI API Manager** (`ai/providers/AIProvider.kt`, `OpenAiCompatibleAdapter.kt`, `GeminiProvider.kt`):
+  - Modular `AIProvider` interface (`connect`, `disconnect`, `validateApiKey`, `getAvailableModels`, `generateText`, `analyzeImage`, `checkUsage`, `getProviderStatus`) with zero extra Maven dependencies (`HttpURLConnection`, pure-Kotlin RFC 8259 `JsonCodec`, `kotlinx.coroutines`).
+  - **Google Gemini API (`v1beta`)**: Header-based `x-goog-api-key` auth (never in URL), dynamic model discovery, flags deprecated models (`gemini-2.5-*`, `gemini-3.5-flash`, `gemini-4-argon`), excludes paid-only models (`gemini-4-carbon`, image/video models) from auto-routing, multimodal `inline_data` vision support, honest `"Usage unavailable"` quota reporting.
+  - **Groq API**, **NVIDIA NIM API Catalog**, and **Cloudflare Workers AI**: Shared `OpenAiCompatibleAdapter` with dynamic model listing (including Cloudflare `/ai/models/search` with Account ID), live `x-ratelimit-*` header parsing where exposed, vision capability detection, and automatic fallback retry without `response_format` when rejected with HTTP 400.
+- **Secure BYOK & Android Keystore Storage** (`ai/CredentialStore.kt`):
+  - AES-256-GCM encryption via `AndroidKeyStore` (random 12-byte IV, private `SharedPreferences`), UI masking (`CredentialValidator.maskKey`), format validation, zero hardcoded/committed/logged keys, and direct-mobile vs backend-proxy security disclosure.
+- **Intelligent AI Router** (`ai/AiRouter.kt`):
+  - Capability-aware routing (`TEXT`, `VISION`, `STRUCTURED_JSON`), strict free-tier enforcement (never silently switches to paid-only models), offline/cloud-disabled guards, explicit image-upload consent enforcement, bounded exponential backoff retries (`maxRetries = 2`, respects `Retry-After`), user-configurable fallback chain, real discovery error propagation, and `Semaphore(2)` concurrency cap.
+- **12 AI Studio Creator Tools + Local ONNX Engine** (`ui/ai/AiStudioScreen.kt`, `AiToolScreens.kt`, `AiSettingsAndUsage.kt`, `AiComponents.kt`):
+  - All 9 requested screens: AI Studio Home, AI Chat Assistant, Reference Image Analyzer (with resized JPEG ≤~450 KB, EXIF fix, temp cleanup, and explicit consent modal), Caption/Hashtag/Script/Video Ideas/Editing Suggestions/Music & Beat/Prompt/Translation/Social Description tools (English, Hindi, Hinglish, Auto-match), AI Template Generator, Provider Settings, AI Usage Dashboard, and Saved AI Results — alongside the preserved offline **Local ONNX Engine**.
+- **Strict AI-to-Template JSON v1 Engine** (`ai/TemplateSchemaEngine.kt`):
+  - Allowlists only verified CapCraft transitions (16) and filters (9) from `concat-effects`, sanitizes strings (strips control chars & `<script>` tags), enforces 1–100 placeholders and valid aspect ratios/durations/FPS/resolutions, rejects malformed JSON and unsupported effects, previews before importing, and requires explicit user approval before writing to Rust `importTemplateBundle()` (which re-validates via `concat_project::from_document`).
+- **Offline-First Storage & Network Detection** (`ai/AiStorage.kt`, `ai/HttpClient.kt`, `ACCESS_NETWORK_STATE`):
+  - Persistent usage metrics clearly separating **Provider-reported**, **Locally estimated**, and **Usage unavailable**, bounded error & fallback histories, master **Disable Cloud AI** switch, and offline Saved AI Results CRUD + search.
+- **JUnit 4 Test Suite** (`app/src/test/.../ai/`): 21 unit tests covering provider adapters, header auth, rate-limit parsing, fallback/backoff/quota-exhaustion/cancellation, AES-GCM envelope + tamper rejection, image policy, template JSON validation/sanitization, and offline storage persistence.
+
+### Fixed
+- **HomeScreen 5-tab `BottomBar`**: Fixed `BottomBar` in `HomeScreen.kt` (previously rendered only 3 tabs `0..2`, causing `Me` to open Templates) so all 5 tabs (**Edit**, **Projects**, **Templates**, **AI Studio**, **Settings**) map accurately to indices `0..4`.
+
 ## 0.2.0-beta (`versionCode 20001` / `200012` for `arm64-v8a`) — Fork Release & CapCut-Alternative Upgrades
 
 ### Added

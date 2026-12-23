@@ -5,7 +5,7 @@
 <h1 align="center">CapCraft Pro for Android</h1>
 
 <p align="center">
-  <b>CapCraft Pro upgrades <a href="https://github.com/bearcraft-studios/capcraft-android">CapCraft for Android</a> with Template Studio (4 built-in packs + 20–100 slot custom builder), ONNX AI Studio (inspect + live photo inference), Beat-Sync Montage, one-tap export presets, HEVC→H.264 auto-fallback, and 6 GB RAM optimization.</b><br>
+  <b>CapCraft Pro upgrades <a href="https://github.com/bearcraft-studios/capcraft-android">CapCraft for Android</a> with AI Studio (12 creator tools + BYOK Gemini/Groq/NVIDIA NIM/Cloudflare + AI-to-Template JSON validator + offline Local ONNX Engine), Template Studio (4 built-in packs + 20–100 slot custom builder), Beat-Sync Montage, one-tap export presets, HEVC→H.264 auto-fallback, and 6 GB RAM optimization.</b><br>
   Forked from <a href="https://github.com/bearcraft-studios/capcraft-android">bearcraft-studios/capcraft-android</a> · Built on <a href="https://github.com/jub0t/concat">Concat</a> by <a href="https://github.com/jub0t">jub0t</a> and the Concat &amp; CapCraft contributors (AGPL-3.0-or-later).
 </p>
 
@@ -29,7 +29,7 @@
   <img alt="Minimum: Android 10 (API 29)" src="https://img.shields.io/badge/min-Android%2010%20%28API%2029%29-blue?style=flat">
   <img alt="Target: Android 16 (API 36)" src="https://img.shields.io/badge/target-Android%2016%20%28API%2036%29-blue?style=flat">
   <img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat">
-  <img alt="Status: v0.2.0-beta" src="https://img.shields.io/badge/version-0.2.0--beta-lightblue?style=flat">
+  <img alt="Status: v0.3.0-beta" src="https://img.shields.io/badge/version-0.3.0--beta-lightblue?style=flat">
 </p>
 
 <p align="center">

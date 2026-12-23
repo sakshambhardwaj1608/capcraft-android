@@ -80,9 +80,276 @@ import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import java.io.File
+import io.github.artcraftandroid.capcraft.ai.AiTaskType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private sealed interface AiRoute {
+    data object Home : AiRoute
+    data class Chat(val seed: String = "") : AiRoute
+    data object ImageAnalyzer : AiRoute
+    data class TemplateGen(val seedPrompt: String = "", val seedJson: String = "") : AiRoute
+    data class Tool(val task: AiTaskType, val seed: String = "") : AiRoute
+    data object Providers : AiRoute
+    data object Usage : AiRoute
+    data object Saved : AiRoute
+    data object LocalOnnx : AiRoute
+}
+
+@Composable
+fun AiStudioScreen(
+    onToast: (String) -> Unit,
+    onOpenTemplates: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        io.github.artcraftandroid.capcraft.ai.AiStudioManager.ensureInitialized(context)
+        io.github.artcraftandroid.capcraft.ai.AiStudioManager.refreshLocalState()
+    }
+
+    var route by remember { mutableStateOf<AiRoute>(AiRoute.Home) }
+    BackHandler(enabled = route != AiRoute.Home) { route = AiRoute.Home }
+
+    when (val r = route) {
+        AiRoute.Home -> AiStudioHomeContent(
+            onNavigate = { route = it },
+            onToast = onToast,
+        )
+        is AiRoute.Chat -> AiChatScreen(
+            initialPrompt = r.seed,
+            onBack = { route = AiRoute.Home },
+            onToast = onToast,
+        )
+        AiRoute.ImageAnalyzer -> ReferenceImageAnalyzerScreen(
+            onBack = { route = AiRoute.Home },
+            onCreateTemplateFromAnalysis = { prompt -> route = AiRoute.TemplateGen(seedPrompt = prompt) },
+            onToast = onToast,
+        )
+        is AiRoute.TemplateGen -> AiTemplateGeneratorScreen(
+            initialPrompt = r.seedPrompt,
+            initialRawJson = r.seedJson,
+            onBack = { route = AiRoute.Home },
+            onOpenTemplates = onOpenTemplates,
+            onToast = onToast,
+        )
+        is AiRoute.Tool -> AiTextToolScreen(
+            task = r.task,
+            initialPrompt = r.seed,
+            onBack = { route = AiRoute.Home },
+            onToast = onToast,
+        )
+        AiRoute.Providers -> ProviderSettingsScreen(
+            onBack = { route = AiRoute.Home },
+            onToast = onToast,
+        )
+        AiRoute.Usage -> AiUsageDashboardScreen(
+            onBack = { route = AiRoute.Home },
+            onToast = onToast,
+        )
+        AiRoute.Saved -> SavedAiResultsScreen(
+            onBack = { route = AiRoute.Home },
+            onReuseInTool = { task, prompt ->
+                route = if (task == AiTaskType.CHAT) AiRoute.Chat(prompt) else AiRoute.Tool(task, prompt)
+            },
+            onReuseInTemplate = { rawJson -> route = AiRoute.TemplateGen(seedJson = rawJson) },
+            onToast = onToast,
+        )
+        AiRoute.LocalOnnx -> LocalOnnxStudioContent(
+            onBack = { route = AiRoute.Home },
+            onToast = onToast,
+        )
+    }
+}
+
+@Composable
+private fun AiStudioHomeContent(
+    onNavigate: (AiRoute) -> Unit,
+    onToast: (String) -> Unit,
+) {
+    val usage = io.github.artcraftandroid.capcraft.ai.AiStudioManager.usageSnapshot
+    val statuses = io.github.artcraftandroid.capcraft.ai.AiStudioManager.providerStatuses
+    val online = io.github.artcraftandroid.capcraft.ai.AiStudioManager.online
+    val savedCount = io.github.artcraftandroid.capcraft.ai.AiStudioManager.savedResults.size
+    val configuredCount = statuses.values.count { it.hasKey }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "AI Studio",
+                        style = TextStyle(color = Palette.Text, fontSize = 23.sp, fontWeight = FontWeight.Bold),
+                    )
+                    Text("Offline-first ONNX + BYOK Multi-Provider AI", style = Type.Tiny)
+                }
+                AiBadge(
+                    if (!usage.cloudAiEnabled) "OFFLINE MODE" else if (online) "ONLINE" else "NO NETWORK",
+                    when {
+                        !usage.cloudAiEnabled -> AiAmber
+                        online -> AiGreen
+                        else -> Palette.Danger
+                    },
+                )
+            }
+        }
+
+        // Status + quick navigation row
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Palette.Panel)
+                    .border(1.dp, Palette.Divider, RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Cloud AI: ${if (usage.cloudAiEnabled) "Enabled ($configuredCount/4 keys)" else "Disabled (100% Offline)"}",
+                        style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        "Preferred: ${usage.preferredProvider.shortName} · Saved: $savedCount",
+                        style = Type.Tiny,
+                    )
+                }
+                Switch(
+                    checked = usage.cloudAiEnabled,
+                    onCheckedChange = {
+                        io.github.artcraftandroid.capcraft.ai.AiStudioManager.setCloudAiEnabled(it)
+                        onToast(if (it) "Cloud AI enabled (optional)" else "Cloud AI disabled — offline mode active")
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Palette.Accent),
+                )
+            }
+        }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AiButton("Providers ($configuredCount)", Modifier.weight(1f)) { onNavigate(AiRoute.Providers) }
+                AiButton("Usage", Modifier.weight(0.8f)) { onNavigate(AiRoute.Usage) }
+                AiButton("Saved ($savedCount)", Modifier.weight(0.9f)) { onNavigate(AiRoute.Saved) }
+            }
+        }
+
+        // Hero Local ONNX Card (always works offline)
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Palette.Accent.copy(alpha = 0.14f))
+                    .border(1.dp, Palette.Accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable { onNavigate(AiRoute.LocalOnnx) }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Accent.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Glyph(LucideIcons.Sparkles, Palette.Accent, size = 20.dp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Local ONNX Engine", style = Type.BodyStrong)
+                        AiBadge("OFFLINE", AiGreen)
+                    }
+                    Text("Custom .onnx import, cutout, enhance, upscale & RAM guard.", style = Type.Tiny)
+                }
+                Glyph(LucideIcons.ChevronRight, Palette.Accent, size = 18.dp)
+            }
+        }
+
+        item {
+            Text(
+                "AI Creator Tools (12)",
+                style = Type.Small.copy(color = Palette.TextSecondary, fontWeight = FontWeight.SemiBold),
+            )
+        }
+
+        // 2-column grid of all 12 tools
+        val tools = AiTaskType.entries
+        items(tools.chunked(2)) { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { task ->
+                    AiToolTile(
+                        task = task,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onNavigate(
+                                when (task) {
+                                    AiTaskType.CHAT -> AiRoute.Chat()
+                                    AiTaskType.REFERENCE_IMAGE_ANALYSIS -> AiRoute.ImageAnalyzer
+                                    AiTaskType.TEMPLATE_GENERATION -> AiRoute.TemplateGen()
+                                    else -> AiRoute.Tool(task)
+                                },
+                            )
+                        },
+                    )
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+
+        item {
+            Text(
+                "Free-tier BYOK: connect your own API keys for Gemini, Groq, NVIDIA NIM, or Cloudflare Workers AI. Video editing, templates, saved results, and ONNX models always work offline.",
+                style = Type.Tiny,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiToolTile(
+    task: AiTaskType,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val badge = when {
+        task == AiTaskType.REFERENCE_IMAGE_ANALYSIS -> "VISION"
+        task == AiTaskType.TEMPLATE_GENERATION -> "JSON"
+        task == AiTaskType.CHAT -> "MULTI-TURN"
+        else -> null
+    }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(Palette.Panel)
+            .border(1.dp, Palette.Divider, RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                task.title,
+                style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (badge != null) {
+            AiBadge(badge, if (badge == "VISION") AiPurple else Palette.Accent)
+        }
+        Text(
+            task.subtitle,
+            style = Type.Tiny,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * ONNX AI Studio:
@@ -93,7 +360,7 @@ import kotlinx.coroutines.withContext
  * - Live inference benchmark & RAM/thermal monitoring with one-tap memory release
  */
 @Composable
-fun AiStudioScreen(onToast: (String) -> Unit) {
+private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var models by remember { mutableStateOf<List<AiModelRecord>>(emptyList()) }
@@ -171,25 +438,16 @@ fun AiStudioScreen(onToast: (String) -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Palette.Black)) {
         Column(Modifier.fillMaxSize()) {
-            // Header
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("ONNX AI Studio", style = TextStyle(color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold))
-                    Text("Offline inference · Single-model RAM guard", style = Type.Small)
-                }
-                Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.Accent)
-                        .clickable { importLauncher.launch(arrayOf("*/*")) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text("+ Import .onnx", style = Type.Small.copy(color = Palette.OnAccent, fontWeight = FontWeight.SemiBold))
-                }
-            }
+            AiTopBar(
+                title = "ONNX AI Studio",
+                subtitle = "Offline inference · Single-model RAM guard",
+                onBack = onBack,
+                trailing = {
+                    AiButton("+ .onnx", accent = true) { importLauncher.launch(arrayOf("*/*")) }
+                },
+            )
 
             // Live RAM / Thermal / Storage strip
             Row(
