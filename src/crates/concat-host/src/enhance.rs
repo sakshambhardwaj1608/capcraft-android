@@ -230,6 +230,13 @@ impl Enhancers {
         self.gate.cancel();
     }
 
+    /// Drops the cached super-resolution session so memory returns to the OS.
+    pub fn unload(&self) {
+        if let Ok(mut guard) = self.model.lock() {
+            *guard = None;
+        }
+    }
+
     /// Whether the model is on disk.
     pub fn installed(&self) -> bool {
         models::installed(&self.data, ModelId::Enhance)

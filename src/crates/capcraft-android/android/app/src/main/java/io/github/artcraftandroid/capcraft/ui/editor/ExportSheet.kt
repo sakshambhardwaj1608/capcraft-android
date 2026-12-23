@@ -130,10 +130,24 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
                 )
                 return@Column
             }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val profile = remember { io.github.artcraftandroid.capcraft.engine.DeviceCapabilities.detect(context) }
+            val codecCap = profile.codecFor(vm.exportHevc)
             val res = exportResolutionOf(vm)
             val r = RESOLUTIONS.indexOf(res).coerceAtLeast(0)
-            SettingSlider("Resolution", RESOLUTION_HINTS[r], RESOLUTION_LABELS, r.toFloat()) {
-                vm.exportResolution = RESOLUTIONS[it.roundToInt().coerceIn(0, RESOLUTIONS.size - 1)]
+            val resSupported = codecCap.supports(res, vm.exportFps)
+            SettingSlider(
+                "Resolution",
+                if (resSupported) RESOLUTION_HINTS[r] else "Unsupported on this device's ${codecCap.label}",
+                RESOLUTION_LABELS,
+                r.toFloat(),
+            ) {
+                val chosen = RESOLUTIONS[it.roundToInt().coerceIn(0, RESOLUTIONS.size - 1)]
+                if (codecCap.supports(chosen, vm.exportFps) || io.github.artcraftandroid.capcraft.engine.AppSettings.experimental4kOverride) {
+                    vm.exportResolution = chosen
+                } else {
+                    vm.message = "${resolutionLabel(chosen)} @ ${vm.exportFps}fps is not supported by ${codecCap.label}"
+                }
             }
             if (vm.exportPhoto) {
                 Divider()
@@ -146,7 +160,51 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
             }
             val f = FRAME_RATES.indexOf(vm.exportFps).coerceAtLeast(2)
             SettingSlider("Frame rate", if (vm.exportFps >= 50) "Very smooth motion" else "Steady, everyday motion", FRAME_RATES.map { "$it" }, f.toFloat()) {
-                vm.exportFps = FRAME_RATES[it.roundToInt().coerceIn(0, FRAME_RATES.size - 1)]
+                val chosen = FRAME_RATES[it.roundToInt().coerceIn(0, FRAME_RATES.size - 1)]
+                if (codecCap.supports(res, chosen) || io.github.artcraftandroid.capcraft.engine.AppSettings.experimental4kOverride) {
+                    vm.exportFps = chosen
+                } else {
+                    vm.message = "${resolutionLabel(res)} @ ${chosen}fps is not supported by ${codecCap.label}"
+                }
+            }
+            // Codec selector (H.264 / H.265 where supported by MediaCodec)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Codec", style = Type.Body.copy(fontSize = 16.sp, color = Palette.DockText), modifier = Modifier.weight(1f))
+                listOf(false to "H.264", true to "H.265").forEach { (isHevc, label) ->
+                    val available = profile.codecFor(isHevc).available
+                    val active = vm.exportHevc == isHevc
+                    Box(
+                        Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp))
+                            .background(if (active) Palette.Accent else Palette.Chip)
+                            .clickable {
+                                if (!available) {
+                                    vm.message = "$label encoder is not available on this device"
+                                } else {
+                                    vm.exportHevc = isHevc
+                                    val targetCap = profile.codecFor(isHevc)
+                                    if (!targetCap.supports(res, vm.exportFps) && !io.github.artcraftandroid.capcraft.engine.AppSettings.experimental4kOverride) {
+                                        vm.exportResolution = targetCap.maxSupportedResolution(vm.exportFps)
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            if (available) label else "$label N/A",
+                            style = Type.Small.copy(
+                                color = when {
+                                    active -> Palette.OnAccent
+                                    !available -> Palette.TextTertiary
+                                    else -> Palette.DockText
+                                },
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                        )
+                    }
+                }
             }
             val dims = exportSize(t.width, t.height, res.toUInt())
             val suggested = (suggestedBitrateKbps(dims[0], dims[1], vm.exportFps.toUInt()).toInt() / 1000.0).roundToInt().coerceAtLeast(1)
@@ -159,9 +217,10 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
             Divider()
             val kbps = exportKbps(vm, dims[0].toInt(), dims[1].toInt())
             val mb = (kbps + 128) / 8.0 / 1000.0 * (t.durationUs / 1e6)
+            val hwTag = if (codecCap.hardwareAccelerated) "HW" else "SW"
             Text(
-                "Estimated file size: %s MB".format(if (mb < 10) "%.1f".format(mb) else "${mb.roundToInt()}"),
-                style = Type.Small.copy(fontSize = 13.sp),
+                "Estimated: %s MB · ${codecCap.label} ($hwTag) · ${dims[0]}×${dims[1]}".format(if (mb < 10) "%.1f".format(mb) else "${mb.roundToInt()}"),
+                style = Type.Small.copy(fontSize = 12.sp),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }

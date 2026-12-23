@@ -85,6 +85,54 @@ pub fn ready() -> Result<(), String> {
     Ok(())
 }
 
+/// Execution provider requested for an ONNX session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    /// Multi-threaded ONNX Runtime CPU provider (safe default on Android).
+    Cpu,
+    /// XNNPACK execution provider when compiled into the runtime; falls back to CPU.
+    Xnnpack,
+    /// Android NNAPI execution provider (opt-in compatibility testing only; deprecated on Android 15).
+    Nnapi,
+}
+
+impl Provider {
+    /// Parse a provider name from UI/settings.
+    pub fn parse(name: &str) -> Self {
+        match name.to_ascii_lowercase().as_str() {
+            "xnnpack" => Provider::Xnnpack,
+            "nnapi" => Provider::Nnapi,
+            _ => Provider::Cpu,
+        }
+    }
+
+    /// Canonical lowercase name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Provider::Cpu => "cpu",
+            Provider::Xnnpack => "xnnpack",
+            Provider::Nnapi => "nnapi",
+        }
+    }
+}
+
+/// Result of running a real load + dummy inference test on a model.
+#[derive(Clone, Debug)]
+pub struct TestResult {
+    /// Requested provider.
+    pub provider_requested: String,
+    /// Provider actually registered without error (falls back to `"cpu"` when unavailable).
+    pub provider_used: String,
+    /// Time to build the ONNX Runtime session, in milliseconds.
+    pub load_ms: f64,
+    /// Time to execute one dummy forward pass, in milliseconds.
+    pub inference_ms: f64,
+    /// Output tensor summaries (`name: dtype [shape]`).
+    pub outputs: Vec<String>,
+    /// Optional note explaining fallbacks or dynamic-shape clamping.
+    pub note: String,
+}
+
 /// A loaded model.
 pub struct Model {
     session: Session,
@@ -94,6 +142,174 @@ impl Model {
     /// Loads a model from its bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<Model, String> {
         Model::build(bytes, &[], accelerators())
+    }
+
+    /// Loads a model from a file using the requested execution provider.
+    ///
+    /// If XNNPACK or NNAPI is unavailable on this build/device, falls back
+    /// cleanly to multi-threaded CPU and reports which provider was used.
+    pub fn from_file_with_provider(
+        path: &std::path::Path,
+        provider: Provider,
+    ) -> Result<(Model, &'static str, String), String> {
+        let bytes = std::fs::read(path)
+            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let (providers, used, note) = match provider {
+            Provider::Cpu => (
+                vec![ort::ep::CPU::default().build()],
+                "cpu",
+                "Using multi-threaded ONNX Runtime CPU provider.".to_owned(),
+            ),
+            Provider::Xnnpack => {
+                #[cfg(feature = "xnnpack")]
+                {
+                    (
+                        vec![
+                            ort::ep::XNNPACK::default().build(),
+                            ort::ep::CPU::default().build(),
+                        ],
+                        "xnnpack+cpu",
+                        "XNNPACK requested with multi-threaded CPU fallback for unsupported ops."
+                            .to_owned(),
+                    )
+                }
+                #[cfg(not(feature = "xnnpack"))]
+                {
+                    (
+                        vec![ort::ep::CPU::default().build()],
+                        "cpu",
+                        "XNNPACK EP is not compiled in this runtime build; using multi-threaded CPU."
+                            .to_owned(),
+                    )
+                }
+            }
+            Provider::Nnapi => {
+                #[cfg(target_os = "android")]
+                {
+                    (
+                        vec![
+                            ort::ep::NNAPI::default().build(),
+                            ort::ep::CPU::default().build(),
+                        ],
+                        "nnapi+cpu",
+                        "NNAPI test mode enabled (deprecated on Android 15; CPU fallback active)."
+                            .to_owned(),
+                    )
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    (
+                        vec![ort::ep::CPU::default().build()],
+                        "cpu",
+                        "NNAPI is Android-only; ran with multi-threaded CPU provider.".to_owned(),
+                    )
+                }
+            }
+        };
+        let model = Model::build(&bytes, &[], providers)?;
+        Ok((model, used, note))
+    }
+
+    /// Runs a real load + zero-filled forward pass using inspected input descriptors.
+    pub fn smoke_test(path: &std::path::Path, provider: Provider) -> Result<TestResult, String> {
+        let report = crate::inspect::inspect_file(path)?;
+        if report.compatibility == crate::inspect::Compatibility::Incompatible {
+            return Err(report.errors.join("; "));
+        }
+        let load_start = std::time::Instant::now();
+        let (mut model, used, mut note) = Model::from_file_with_provider(path, provider)?;
+        let load_ms = load_start.elapsed().as_secs_f64() * 1000.0;
+
+        let mut fed: Vec<(
+            std::borrow::Cow<'static, str>,
+            ort::session::SessionInputValue<'_>,
+        )> = Vec::with_capacity(report.inputs.len());
+        let mut clamped_dynamic = false;
+        for info in &report.inputs {
+            let dims: Vec<usize> = info
+                .dims
+                .iter()
+                .enumerate()
+                .map(|(i, d)| match d {
+                    crate::inspect::Dim::Fixed(n) => (*n).max(1) as usize,
+                    crate::inspect::Dim::Dynamic(_) => {
+                        clamped_dynamic = true;
+                        if i == 0 {
+                            1
+                        } else if i == 1 && info.dims.len() == 4 {
+                            3
+                        } else if info.dims.len() == 4 {
+                            256
+                        } else {
+                            1
+                        }
+                    }
+                })
+                .collect();
+            let elems = dims
+                .iter()
+                .try_fold(1usize, |acc, &d| acc.checked_mul(d))
+                .ok_or_else(|| format!("input '{}' tensor size overflow", info.name))?;
+            if elems > 64 * 1024 * 1024 {
+                return Err(format!(
+                    "input '{}' ({elems} elements) is too large for a safe dummy test",
+                    info.name
+                ));
+            }
+            let value: ort::session::SessionInputValue<'_> = match info.dtype_code {
+                1 => Tensor::from_array((dims, vec![0.0f32; elems]))
+                    .map_err(|e| format!("input {}: {e}", info.name))?
+                    .into(),
+                7 => Tensor::from_array((dims, vec![0i64; elems]))
+                    .map_err(|e| format!("input {}: {e}", info.name))?
+                    .into(),
+                6 => Tensor::from_array((dims, vec![0i32; elems]))
+                    .map_err(|e| format!("input {}: {e}", info.name))?
+                    .into(),
+                2 => Tensor::from_array((dims, vec![0u8; elems]))
+                    .map_err(|e| format!("input {}: {e}", info.name))?
+                    .into(),
+                3 => Tensor::from_array((dims, vec![0i8; elems]))
+                    .map_err(|e| format!("input {}: {e}", info.name))?
+                    .into(),
+                9 => Tensor::from_array((dims, vec![false; elems]))
+                    .map_err(|e| format!("input {}: {e}", info.name))?
+                    .into(),
+                other => {
+                    return Err(format!(
+                        "input '{}' dtype {} (code {other}) is not yet supported by automated smoke test",
+                        info.name, info.dtype
+                    ));
+                }
+            };
+            fed.push((info.name.clone().into(), value));
+        }
+
+        if clamped_dynamic {
+            note.push_str(" Dynamic dims clamped to safe mobile test shape.");
+        }
+
+        let infer_start = std::time::Instant::now();
+        let outputs = model
+            .session
+            .run(fed)
+            .map_err(|e| format!("inference test failed: {e}"))?;
+        let inference_ms = infer_start.elapsed().as_secs_f64() * 1000.0;
+
+        let output_summaries = outputs
+            .iter()
+            .map(|(name, value)| format!("{name}: {}", value.dtype()))
+            .collect();
+
+        // Session drops here, freeing memory immediately.
+        Ok(TestResult {
+            provider_requested: provider.as_str().to_owned(),
+            provider_used: used.to_owned(),
+            load_ms,
+            inference_ms,
+            outputs: output_summaries,
+            note,
+        })
     }
 
     /// Loads a model whose input is always one size: its free dimensions

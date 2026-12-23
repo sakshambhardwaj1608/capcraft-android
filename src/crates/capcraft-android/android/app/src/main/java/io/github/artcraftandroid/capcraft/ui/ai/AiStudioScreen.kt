@@ -1,0 +1,621 @@
+package io.github.artcraftandroid.capcraft.ui.ai
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.capcraft.core.AiModelRecord
+import io.github.artcraftandroid.capcraft.core.AiStorageSummary
+import io.github.artcraftandroid.capcraft.core.OnnxInspectionView
+import io.github.artcraftandroid.capcraft.core.OnnxTestResultView
+import io.github.artcraftandroid.capcraft.core.aiStorageSummary
+import io.github.artcraftandroid.capcraft.core.deleteCustomModel
+import io.github.artcraftandroid.capcraft.core.importCustomOnnxModel
+import io.github.artcraftandroid.capcraft.core.inspectOnnxModel
+import io.github.artcraftandroid.capcraft.core.listAiModels
+import io.github.artcraftandroid.capcraft.core.testOnnxModel
+import io.github.artcraftandroid.capcraft.core.unloadAiModels
+import io.github.artcraftandroid.capcraft.core.updateCustomModel
+import io.github.artcraftandroid.capcraft.engine.AppSettings
+import io.github.artcraftandroid.capcraft.engine.DeviceCapabilities
+import io.github.artcraftandroid.capcraft.engine.PerformanceMonitor
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.formatBytes
+import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.ui.Glyph
+import io.github.artcraftandroid.capcraft.ui.LucideIcons
+import io.github.artcraftandroid.capcraft.ui.Palette
+import io.github.artcraftandroid.capcraft.ui.Type
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * ONNX AI Studio:
+ * - Real protobuf metadata inspection, op validation, tensor shape/dtype inspection
+ * - Import custom `.onnx` files with versioning, category, enable/disable, storage management
+ * - Safe single-model execution with CPU default, XNNPACK option, optional NNAPI compatibility test
+ * - Live inference benchmark & RAM/thermal monitoring with one-tap memory release
+ */
+@Composable
+fun AiStudioScreen(onToast: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var models by remember { mutableStateOf<List<AiModelRecord>>(emptyList()) }
+    var storage by remember { mutableStateOf<AiStorageSummary?>(null) }
+    var profile by remember { mutableStateOf(DeviceCapabilities.liveSnapshot(context)) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var inspectSheet by remember { mutableStateOf<Pair<String, OnnxInspectionView>?>(null) }
+    var pendingImport by remember { mutableStateOf<Triple<File, String, OnnxInspectionView>?>(null) }
+    var lastTest by remember { mutableStateOf<Pair<String, OnnxTestResultView>?>(null) }
+
+    LaunchedEffect(refresh) {
+        profile = DeviceCapabilities.liveSnapshot(context)
+        models = withContext(Threads.commands) { runCatching { listAiModels() }.getOrDefault(emptyList()) }
+        storage = withContext(Threads.commands) { runCatching { aiStorageSummary() }.getOrNull() }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = "Inspecting .onnx model..."
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val fileName = queryFileName(context, uri) ?: "custom_model.onnx"
+                    val staging = File(context.cacheDir, "onnx-stage-${System.currentTimeMillis()}.onnx")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        staging.outputStream().use { out -> input.copyTo(out) }
+                    } ?: error("Could not read selected file.")
+                    val report = inspectOnnxModel(staging.absolutePath)
+                    Triple(staging, fileName.removeSuffix(".onnx"), report)
+                }
+            }
+            busy = null
+            res.onSuccess { pendingImport = it }
+                .onFailure { onToast("Invalid ONNX file: ${it.userMessage}") }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            // Header
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("ONNX AI Studio", style = TextStyle(color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold))
+                    Text("Offline inference · Single-model RAM guard", style = Type.Small)
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.Accent)
+                        .clickable { importLauncher.launch(arrayOf("*/*")) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text("+ Import .onnx", style = Type.Small.copy(color = Palette.OnAccent, fontWeight = FontWeight.SemiBold))
+                }
+            }
+
+            // Live RAM / Thermal / Storage strip
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                    .border(1.dp, Palette.Divider, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "RAM Free: ${formatBytes(profile.availableRamBytes)} / ${formatBytes(profile.totalRamBytes)}",
+                        style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.Medium),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Thermal: ${profile.thermalLabel} · Models: ${formatBytes(storage?.totalBytes?.toLong() ?: 0L)} · EP: ${AppSettings.aiProvider.uppercase()}",
+                        style = Type.Tiny,
+                    )
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.Card)
+                        .clickable {
+                            scope.launch {
+                                withContext(Threads.commands) { PerformanceMonitor.releaseHeavyMemory() }
+                                profile = DeviceCapabilities.liveSnapshot(context)
+                                onToast("Released AI sessions and caches")
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) {
+                    Text("Unload AI", style = Type.Tiny.copy(color = Palette.Accent, fontWeight = FontWeight.SemiBold))
+                }
+            }
+
+            // Default execution provider bar
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Provider:", style = Type.Tiny)
+                listOf("cpu" to "CPU (Safe)", "xnnpack" to "XNNPACK", "nnapi" to "NNAPI (Test)").forEach { (id, label) ->
+                    val on = AppSettings.aiProvider == id
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(if (on) Palette.Accent else Palette.Card)
+                            .clickable {
+                                if (id == "nnapi" && !AppSettings.experimentalNnapiTesting) {
+                                    onToast("Enable NNAPI testing in Settings → Experimental first.")
+                                } else {
+                                    AppSettings.updateAiProvider(id)
+                                    if (id == "nnapi") onToast("NNAPI is deprecated on Android 15; use for compatibility testing only.")
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(label, style = Type.Tiny.copy(color = if (on) Palette.OnAccent else Palette.DockText, fontWeight = FontWeight.Medium))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(models, key = { it.id }) { model ->
+                    ModelCard(
+                        model = model,
+                        onToggle = { enabled ->
+                            scope.launch {
+                                withContext(Threads.commands) {
+                                    runCatching { updateCustomModel(model.id, enabled, model.version, model.provider) }
+                                }
+                                refresh++
+                            }
+                        },
+                        onInspect = {
+                            if (model.path.isBlank()) {
+                                onToast("Compiled-in or not yet downloaded locally.")
+                                return@ModelCard
+                            }
+                            scope.launch {
+                                busy = "Inspecting ${model.name}..."
+                                val res = withContext(Dispatchers.IO) { runCatching { inspectOnnxModel(model.path) } }
+                                busy = null
+                                res.onSuccess { inspectSheet = model.name to it }
+                                    .onFailure { onToast(it.userMessage) }
+                            }
+                        },
+                        onTest = {
+                            if (model.path.isBlank()) {
+                                onToast("Download or import the .onnx file first to benchmark it.")
+                                return@ModelCard
+                            }
+                            scope.launch {
+                                busy = "Testing ${model.name} (${AppSettings.aiProvider.uppercase()})..."
+                                val res = withContext(Dispatchers.IO) {
+                                    runCatching { testOnnxModel(model.path, model.id, AppSettings.aiProvider) }
+                                }
+                                busy = null
+                                profile = DeviceCapabilities.liveSnapshot(context)
+                                res.onSuccess {
+                                    lastTest = model.name to it
+                                    refresh++
+                                }.onFailure { onToast("Test failed: ${it.userMessage}") }
+                            }
+                        },
+                        onDelete = {
+                            scope.launch {
+                                withContext(Threads.commands) {
+                                    runCatching { unloadAiModels() }
+                                    runCatching { deleteCustomModel(model.id) }
+                                }.onSuccess {
+                                    onToast("Removed ${model.name}")
+                                    refresh++
+                                }.onFailure { onToast(it.userMessage) }
+                            }
+                        },
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Supported categories: background removal, portrait segmentation, image enhancement, face enhancement, upscaling, and compatible image animation models. Every model is validated before use.",
+                        style = Type.Tiny,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+
+        // Import preview + validation sheet
+        pendingImport?.let { (file, defaultName, report) ->
+            ImportModelSheet(
+                defaultName = defaultName,
+                report = report,
+                onDismiss = {
+                    file.delete()
+                    pendingImport = null
+                },
+                onImport = { name, category, version, notes ->
+                    pendingImport = null
+                    scope.launch {
+                        busy = "Validating & saving model..."
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val imported = importCustomOnnxModel(file.absolutePath, name, category, version, notes)
+                                file.delete()
+                                imported
+                            }
+                        }
+                        busy = null
+                        res.onSuccess {
+                            onToast("Imported ${it.name} v${it.version}")
+                            refresh++
+                        }.onFailure {
+                            file.delete()
+                            onToast(it.userMessage)
+                        }
+                    }
+                },
+            )
+        }
+
+        inspectSheet?.let { (title, report) ->
+            InspectSheet(title = title, report = report, onDismiss = { inspectSheet = null })
+        }
+
+        lastTest?.let { (name, res) ->
+            TestResultDialog(name = name, result = res, onDismiss = { lastTest = null })
+        }
+
+        busy?.let { label ->
+            Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(Palette.Panel).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CircularProgressIndicator(color = Palette.Accent, modifier = Modifier.size(30.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(label, style = Type.BodyStrong)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelCard(
+    model: AiModelRecord,
+    onToggle: (Boolean) -> Unit,
+    onInspect: () -> Unit,
+    onTest: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val compatColor = when (model.compatibility) {
+        "compatible" -> Color(0xFF4ADE80)
+        "warnings" -> Color(0xFFFBBF24)
+        "incompatible" -> Palette.Danger
+        else -> Palette.TextSecondary
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+            .border(1.dp, Palette.Divider, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(Palette.Card),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(LucideIcons.Sparkles, if (model.installed) Palette.Accent else Palette.TextSecondary, size = 18.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(model.name, style = Type.BodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${model.source.uppercase()} · v${model.version} · ${formatBytes(model.sizeBytes.toLong())} · ${model.category.replace('_', ' ')}",
+                    style = Type.Tiny,
+                )
+            }
+            if (model.source == "custom") {
+                Switch(
+                    checked = model.enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Palette.Accent),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Badge(if (model.installed) "INSTALLED" else "ON DEMAND", if (model.installed) Palette.Accent else Palette.TextSecondary)
+            Badge(model.compatibility.uppercase(), compatColor)
+            if (model.lastInferenceMs > 0.0) {
+                Badge("${"%.0f".format(model.lastInferenceMs)} ms", Color(0xFF60A5FA))
+            }
+        }
+        if (model.notes.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(model.notes, style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (model.path.isNotBlank() || model.source == "custom") {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (model.path.isNotBlank()) {
+                    SmallBtn("Inspect", Modifier.weight(1f), onInspect)
+                    SmallBtn("Test Inference", Modifier.weight(1f), onTest, accent = true)
+                }
+                if (model.source == "custom") {
+                    SmallBtn("Delete", Modifier.width(72.dp), onDelete, danger = true)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color) {
+    Box(
+        Modifier.clip(RoundedCornerShape(5.dp)).background(color.copy(alpha = 0.16f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(text, style = TextStyle(color = color, fontSize = 9.sp, fontWeight = FontWeight.Bold))
+    }
+}
+
+@Composable
+private fun SmallBtn(label: String, modifier: Modifier, onClick: () -> Unit, accent: Boolean = false, danger: Boolean = false) {
+    Box(
+        modifier.height(34.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (accent) Palette.Accent.copy(alpha = 0.18f) else Palette.Card)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = Type.Small.copy(
+                color = when {
+                    danger -> Palette.Danger
+                    accent -> Palette.Accent
+                    else -> Palette.Text
+                },
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ImportModelSheet(
+    defaultName: String,
+    report: OnnxInspectionView,
+    onDismiss: () -> Unit,
+    onImport: (name: String, category: String, version: String, notes: String) -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var name by remember { mutableStateOf(defaultName) }
+    var version by remember { mutableStateOf("1.0.0") }
+    var category by remember { mutableStateOf("custom") }
+    val categories = listOf("background_removal", "portrait", "enhancement", "face", "upscaling", "animation", "custom")
+    val canImport = report.compatibility != "incompatible" && name.isNotBlank()
+
+    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Palette.Panel).clickable(enabled = false) {}
+                .navigationBarsPadding().imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+        ) {
+            Text("Import ONNX Model", style = Type.Title)
+            Spacer(Modifier.height(10.dp))
+            InspectionBody(report)
+            Spacer(Modifier.height(12.dp))
+            FieldBox("Model name", name) { name = it.take(60) }
+            Spacer(Modifier.height(8.dp))
+            FieldBox("Version tag", version) { version = it.take(20) }
+            Spacer(Modifier.height(8.dp))
+            Text("Category", style = Type.Tiny)
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                categories.forEach { cat ->
+                    val on = category == cat
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Palette.Accent else Palette.Card)
+                            .clickable { category = cat }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(cat.replace('_', ' '), style = Type.Tiny.copy(color = if (on) Palette.OnAccent else Palette.DockText))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SmallBtn("Cancel", Modifier.weight(1f), onDismiss)
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (canImport) Palette.Accent else Palette.CardPressed)
+                        .clickable(enabled = canImport) { onImport(name.trim(), category, version.trim(), "") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (report.compatibility == "incompatible") "Incompatible" else "Validate & Import",
+                        style = Type.Small.copy(color = if (canImport) Palette.OnAccent else Palette.TextSecondary, fontWeight = FontWeight.SemiBold),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InspectSheet(title: String, report: OnnxInspectionView, onDismiss: () -> Unit) {
+    BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Palette.Panel).clickable(enabled = false) {}
+                .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = Type.Title, modifier = Modifier.weight(1f))
+                Box(Modifier.size(34.dp).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+                    Glyph(LucideIcons.X, Palette.TextSecondary, size = 20.dp)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            InspectionBody(report)
+        }
+    }
+}
+
+@Composable
+private fun InspectionBody(report: OnnxInspectionView) {
+    val compatColor = when (report.compatibility) {
+        "compatible" -> Color(0xFF4ADE80)
+        "warnings" -> Color(0xFFFBBF24)
+        else -> Palette.Danger
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Card).padding(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Badge(report.compatibility.uppercase(), compatColor)
+            Badge("IR v${report.irVersion}", Palette.TextSecondary)
+            Badge("${report.nodeCount} ops", Palette.Accent)
+            Badge("Est. ${formatBytes(report.estimatedRamBytes.toLong())}", Color(0xFF60A5FA))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Size: ${formatBytes(report.fileBytes.toLong())} · Producer: ${report.producer.ifBlank { "unknown" }}", style = Type.Tiny)
+        if (report.opsets.isNotEmpty()) Text("Opsets: ${report.opsets.joinToString(", ")}", style = Type.Tiny)
+        Text("XNNPACK-friendly: ${if (report.xnnpackFriendly) "Yes" else "No"} · NNAPI-friendly: ${if (report.nnapiFriendly) "Likely" else "Fallback expected"}", style = Type.Tiny)
+
+        Spacer(Modifier.height(8.dp))
+        Text("Inputs (${report.inputs.size})", style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold))
+        report.inputs.forEach { t ->
+            Text("• ${t.name}: ${t.dtype} ${t.shape}${if (t.dynamicDims) " (dynamic)" else ""}", style = Type.Tiny.copy(fontFamily = FontFamily.Monospace))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Outputs (${report.outputs.size})", style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold))
+        report.outputs.forEach { t ->
+            Text("• ${t.name}: ${t.dtype} ${t.shape}", style = Type.Tiny.copy(fontFamily = FontFamily.Monospace))
+        }
+        if (report.topOps.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("Top operators", style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold))
+            Text(report.topOps.joinToString(" · "), style = Type.Tiny)
+        }
+        if (report.errors.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            report.errors.forEach { Text("Error: $it", style = Type.Tiny.copy(color = Palette.Danger)) }
+        }
+        if (report.warnings.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            report.warnings.forEach { Text("Warning: $it", style = Type.Tiny.copy(color = Color(0xFFFBBF24))) }
+        }
+    }
+}
+
+@Composable
+private fun TestResultDialog(name: String, result: OnnxTestResultView, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(24.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel).clickable(enabled = false) {}.padding(20.dp),
+        ) {
+            Text("Inference Test Passed", style = Type.Title.copy(color = Color(0xFF4ADE80)))
+            Spacer(Modifier.height(4.dp))
+            Text(name, style = Type.BodyStrong)
+            Spacer(Modifier.height(10.dp))
+            Text("Provider requested: ${result.providerRequested.uppercase()}", style = Type.Small)
+            Text("Provider active: ${result.providerUsed.uppercase()}", style = Type.Small.copy(color = Palette.Accent))
+            Text("Load time: ${"%.1f".format(result.loadMs)} ms", style = Type.Small.copy(color = Palette.Text))
+            Text("Forward pass: ${"%.1f".format(result.inferenceMs)} ms", style = Type.Small.copy(color = Palette.Text))
+            if (result.outputs.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Outputs: ${result.outputs.joinToString(", ")}", style = Type.Tiny.copy(fontFamily = FontFamily.Monospace))
+            }
+            if (result.note.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(result.note, style = Type.Tiny)
+            }
+            Spacer(Modifier.height(14.dp))
+            SmallBtn("Close", Modifier.fillMaxWidth(), onDismiss, accent = true)
+        }
+    }
+}
+
+@Composable
+private fun FieldBox(label: String, value: String, onChange: (String) -> Unit) {
+    Column {
+        Text(label, style = Type.Tiny)
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Palette.Card).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = Type.Body,
+                cursorBrush = SolidColor(Palette.Accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private fun queryFileName(context: android.content.Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+}.getOrNull()

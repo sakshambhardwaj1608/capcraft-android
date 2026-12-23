@@ -162,7 +162,7 @@ private val DarkHome = HomeColors(
 )
 
 private val Home: HomeColors
-    @Composable @ReadOnlyComposable get() = if (isSystemInDarkTheme()) DarkHome else LightHome
+    @Composable @ReadOnlyComposable get() = DarkHome
 
 @Composable
 @ReadOnlyComposable
@@ -184,6 +184,8 @@ private class Shortcut(val id: String, val label: String, val icon: ImageVector,
  * record hands over to the phone's camera; Audio tools opens a list of its own.
  */
 private val SHORTCUTS = listOf(
+    Shortcut("templates", "Templates", LucideIcons.LayoutTemplate, videoOnly = false),
+    Shortcut("aistudio", "AI Studio", LucideIcons.Sparkles, videoOnly = false),
     Shortcut("autocut", "AutoCut", LucideIcons.Clapperboard, videoOnly = false),
     Shortcut("retouch", "Retouch", LucideIcons.Smile, videoOnly = false),
     Shortcut("phototools", "Photo tools", LucideIcons.Image, videoOnly = false),
@@ -375,6 +377,8 @@ fun HomeScreen(
                                 "camera" -> shoot()
                                 "audiotools" -> audioTools = true
                                 "phototools" -> photoTools = true
+                                "templates" -> tab = 2
+                                "aistudio" -> tab = 3
                                 else -> shortcut(it.id, it.videoOnly)
                             }
                         },
@@ -396,7 +400,31 @@ fun HomeScreen(
                         onShowTrash = { showingTrash = it; managing = null },
                         onTrashMenu = { trashMenu = it },
                     )
-                    else -> MeTab(onLicences = { licences = true }, onAbout = { about = true }, onCleared = { message = it })
+                    2 -> io.github.artcraftandroid.capcraft.ui.templates.TemplateStudioScreen(
+                        onOpenProject = { p -> edit(p, emptyList(), null) },
+                        onToast = { message = it },
+                    )
+                    3 -> io.github.artcraftandroid.capcraft.ui.ai.AiStudioScreen(
+                        onToast = { message = it },
+                    )
+                    else -> {
+                        var cacheSz by remember { mutableStateOf<Long?>(null) }
+                        LaunchedEffect(refresh) { cacheSz = withContext(Threads.commands) { cacheSize(homeContext) } }
+                        io.github.artcraftandroid.capcraft.ui.settings.ProSettingsScreen(
+                            cacheBytes = cacheSz,
+                            onClearCache = {
+                                scope.launch {
+                                    val freed = withContext(Threads.commands) { clearCaches(homeContext) }
+                                    cacheSz = withContext(Threads.commands) { cacheSize(homeContext) }
+                                    message = "Cleared ${size(freed)}"
+                                }
+                            },
+                            onOpenAiStudio = { tab = 3 },
+                            onLicences = { licences = true },
+                            onAbout = { about = true },
+                            onToast = { message = it },
+                        )
+                    }
                 }
             }
             val picked = managing
@@ -1101,10 +1129,10 @@ private const val SOURCE_URL = "https://github.com/artcraft-android/capcraft-and
 private fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
-    Page("About CapCraft", onBack) {
+    Page("About CapCraft Pro", onBack) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
-            Text("CapCraft", style = ink(26f, FontWeight.Bold))
+            Text("CapCraft Pro", style = ink(26f, FontWeight.Bold))
             Spacer(Modifier.height(6.dp))
             Text("Version $version", style = ink(13f, color = Home.Muted))
             Spacer(Modifier.height(28.dp))

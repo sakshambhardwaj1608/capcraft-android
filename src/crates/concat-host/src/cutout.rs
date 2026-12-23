@@ -100,6 +100,16 @@ impl Cutouts {
         self.gate.cancel();
     }
 
+    /// Drops cached heavyweight segmentation sessions so memory returns to the OS.
+    pub fn unload(&self) {
+        if let Ok(mut guard) = self.person.lock() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.object.lock() {
+            *guard = None;
+        }
+    }
+
     /// Whether a downloadable model is on disk.
     pub fn installed(&self, id: ModelId) -> bool {
         models::installed(&self.data, id)

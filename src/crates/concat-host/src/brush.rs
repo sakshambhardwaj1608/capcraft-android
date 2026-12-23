@@ -125,6 +125,16 @@ impl Brushes {
         self.gate.cancel();
     }
 
+    /// Drops the cached brush model and frame embeddings to free memory.
+    pub fn unload(&self) {
+        if let Ok(mut guard) = self.brush.lock() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = self.embeddings.lock() {
+            guard.clear();
+        }
+    }
+
     fn brush(
         &self,
         cancel: &AtomicBool,

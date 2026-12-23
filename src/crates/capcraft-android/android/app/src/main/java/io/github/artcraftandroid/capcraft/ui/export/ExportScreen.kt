@@ -145,6 +145,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
         val out = withContext(Threads.commands) { exportPath(name) }
         val appContext = context.applicationContext
+        val hevc = vm.exportHevc
         val listener = object : ExportListener {
             override fun onProgress(fraction: Float) {
                 ExportService.progress(appContext, fraction)
@@ -152,6 +153,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             }
 
             override fun onDone(path: String) {
+                io.github.artcraftandroid.capcraft.engine.ExportRecovery.clear(appContext)
                 scope.launch {
                     val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
                     ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
@@ -160,11 +162,26 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             }
 
             override fun onFailed(message: String, cancelled: Boolean) {
+                io.github.artcraftandroid.capcraft.engine.ExportRecovery.cleanupPartialFile(appContext, out)
                 ExportService.finish(appContext, if (cancelled) null else "Export failed")
                 scope.launch(Dispatchers.Main) {
                     if (cancelled) onClose() else stage = Stage.Failed(message)
                 }
             }
+        }
+        if (!gif) {
+            io.github.artcraftandroid.capcraft.engine.ExportRecovery.recordStart(
+                appContext,
+                io.github.artcraftandroid.capcraft.engine.PendingExport(
+                    projectPath = vm.path,
+                    outputPath = out,
+                    resolution = res,
+                    fps = vm.exportFps,
+                    bitrateKbps = kbps,
+                    hevc = hevc,
+                    startedAtMs = System.currentTimeMillis(),
+                ),
+            )
         }
         // the app may go to the background now: the service keeps it going
         ExportService.start(appContext)
@@ -175,13 +192,14 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                 } else {
                     startExport(
                         s,
-                        ExportSettings(res.toUInt(), vm.exportFps.toUInt(), kbps.toUInt(), false, out),
+                        ExportSettings(res.toUInt(), vm.exportFps.toUInt(), kbps.toUInt(), hevc, out),
                         listener,
                     )
                 }
             }
         }
         started.onFailure {
+            io.github.artcraftandroid.capcraft.engine.ExportRecovery.cleanupPartialFile(appContext, out)
             ExportService.finish(appContext, null)
             stage = Stage.Failed(it.userMessage)
         }

@@ -584,8 +584,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** The export settings (the top bar's chip shows the resolution). */
-    var exportResolution: Int? by mutableStateOf(null)
-    var exportFps by mutableStateOf(30)
+    var exportResolution: Int? by mutableStateOf(io.github.artcraftandroid.capcraft.engine.AppSettings.defaultExportRes)
+    var exportFps by mutableStateOf(io.github.artcraftandroid.capcraft.engine.AppSettings.defaultExportFps)
+    /** Export using H.265 (HEVC) instead of H.264 (AVC) when supported by MediaCodec. */
+    var exportHevc by mutableStateOf(io.github.artcraftandroid.capcraft.engine.AppSettings.defaultExportHevc)
     /** The bitrate chosen, megabits a second, or null for the one suggested for the video. */
     var exportMbps: Int? by mutableStateOf(null)
     /** The export settings sheet is down. */
@@ -602,6 +604,26 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var gifSize by mutableStateOf(320)
     /** A GIF's pictures per second. */
     var gifFps by mutableStateOf(10)
+
+    /** Replaces a template placeholder slot in-place without rebuilding the timeline. */
+    fun replaceTemplateSlot(mediaId: String, uri: Uri) {
+        val s = session ?: return
+        viewModelScope.launch {
+            busy = "Replacing slot..."
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val file = Media.importUri(getApplication(), path, uri)
+                    s.fillSlot(mediaId, file.absolutePath)
+                }
+            }
+            busy = null
+            result.onSuccess {
+                timeline = it
+                scheduleSave()
+                message = "Slot replaced"
+            }.onFailure { fail(it) }
+        }
+    }
 
     /** Applies one engine command; with [gesture] named, moves under it fold into one undo step. */
     fun command(json: JSONObject, gesture: String? = null) {

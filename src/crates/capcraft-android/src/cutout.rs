@@ -26,7 +26,7 @@ pub(crate) fn cutouts() -> Result<&'static Cutouts, MobileError> {
 }
 
 /// The brush model's service, loaded once.
-fn brushes() -> Result<&'static Brushes, MobileError> {
+pub(crate) fn brushes() -> Result<&'static Brushes, MobileError> {
     static ONE: OnceLock<Brushes> = OnceLock::new();
     let data = context()?.dirs.data.clone();
     Ok(ONE.get_or_init(|| Brushes::new(&data)))

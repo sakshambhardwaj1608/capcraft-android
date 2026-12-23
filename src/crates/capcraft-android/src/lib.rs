@@ -33,11 +33,13 @@ use concat_host::{AppDirs, Titles};
 
 #[cfg(target_os = "android")]
 pub mod android;
+pub mod ai_studio;
 pub mod background;
 pub mod beats;
 pub mod body;
 pub mod cutout;
 pub mod deflicker;
+pub mod device;
 pub mod enhance;
 pub mod export;
 pub mod frames;
@@ -58,6 +60,7 @@ pub mod slowmo;
 pub mod speech;
 pub mod stabilize;
 pub mod subtitles;
+pub mod templates;
 pub mod text_tools;
 pub mod tracking;
 pub mod voice;
