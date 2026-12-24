@@ -858,3 +858,88 @@ fn dir_bytes(dir: &Path) -> u64 {
         })
         .unwrap_or(0)
 }
+
+static MODEL_DOWNLOAD_CANCEL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Progress callback for in-app engine ONNX model downloads from Hugging Face / upstream mirrors.
+#[uniffi::export(with_foreign)]
+pub trait ModelDownloadListener: Send + Sync {
+    /// Called with fraction `0.0..=1.0` as bytes arrive.
+    fn on_progress(&self, fraction: f32);
+}
+
+/// Downloads one built-in on-demand engine model into `<app data>/cutout-models/` with
+/// resumable `.part` staging, `hf-mirror.com`/upstream fallback, and strict SHA-256 verification.
+#[uniffi::export]
+pub fn download_engine_model(
+    id: String,
+    listener: std::sync::Arc<dyn ModelDownloadListener>,
+) -> Result<String, MobileError> {
+    use std::sync::atomic::Ordering;
+
+    let raw_name = id.strip_prefix("engine.").unwrap_or(id.as_str());
+    let spec = MODELS
+        .iter()
+        .find(|m| m.id.name() == raw_name || m.file == raw_name)
+        .ok_or_else(|| MobileError::Failed(format!("Unknown downloadable engine model: {id}")))?;
+
+    let dir = models_dir(&context()?.dirs.data);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| MobileError::Failed(format!("Could not create model dir: {e}")))?;
+    let dest = dir.join(spec.file);
+    let partial = dir.join(format!("{}.part", spec.file));
+
+    MODEL_DOWNLOAD_CANCEL.store(false, Ordering::Relaxed);
+    concat_host::models::fetch(
+        spec.file,
+        spec.upstream,
+        &partial,
+        spec.bytes,
+        spec.sha256,
+        &MODEL_DOWNLOAD_CANCEL,
+        "Download cancelled.",
+        &mut |received, total| {
+            let denom = total.max(spec.bytes).max(1) as f32;
+            listener.on_progress((received as f32 / denom).clamp(0.0, 1.0));
+        },
+    )
+    .map_err(MobileError::Failed)?;
+
+    std::fs::rename(&partial, &dest).map_err(|e| {
+        let _ = std::fs::remove_file(&partial);
+        MobileError::Failed(format!("Could not finalize downloaded model: {e}"))
+    })?;
+    listener.on_progress(1.0);
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+/// Cancels any active in-app engine model download (partial file kept for HTTP Range resume).
+#[uniffi::export]
+pub fn cancel_engine_model_download() {
+    MODEL_DOWNLOAD_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Deletes a downloaded on-demand engine model from `<app data>/cutout-models/` to free storage.
+#[uniffi::export]
+pub fn delete_engine_model(id: String) -> Result<(), MobileError> {
+    let raw_name = id.strip_prefix("engine.").unwrap_or(id.as_str());
+    let spec = MODELS
+        .iter()
+        .find(|m| m.id.name() == raw_name || m.file == raw_name)
+        .ok_or_else(|| MobileError::Failed(format!("Unknown downloadable engine model: {id}")))?;
+
+    unload_ai_models();
+    let dir = models_dir(&context()?.dirs.data);
+    let dest = dir.join(spec.file);
+    let partial = dir.join(format!("{}.part", spec.file));
+    if dest.exists() {
+        std::fs::remove_file(&dest)
+            .map_err(|e| MobileError::Failed(format!("Could not remove model file: {e}")))?;
+    }
+    if partial.exists() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    Ok(())
+}
+

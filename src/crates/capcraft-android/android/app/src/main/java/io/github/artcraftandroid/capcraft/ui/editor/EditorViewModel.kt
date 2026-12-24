@@ -93,6 +93,7 @@ sealed interface Panel {
     data object ColorStudio : Panel
     data object AudioStudio : Panel
     data object VfxStudio : Panel
+    data object AiDirector : Panel
     data object Layer : Panel
     /** What an effect on the timeline treats: the main track alone, or every picture. */
     data object EffectObject : Panel

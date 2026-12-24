@@ -2,6 +2,24 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.8.0-beta (`versionCode 80001` / `800012` for `arm64-v8a`) — Android-Only Phase E: AI Director, Edit by Text & Direct Hugging Face Model Downloads
+
+### Added
+- **In-App Engine Model Download + Verified Hugging Face Links** (`src/crates/capcraft-android/src/ai_studio.rs`, `ui/ai/ModelDownloadCatalog.kt`, `ui/ai/AiStudioScreen.kt`):
+  - Added Rust UniFFI `ModelDownloadListener`, `download_engine_model`, `cancel_engine_model_download`, and `delete_engine_model` reusing `concat_host::models::fetch` (HTTP Range `.part` resume, upstream + `hf-mirror.com` fallback, strict SHA-256 verification before atomic rename into `<app data>/cutout-models/`).
+  - Upgraded `ModelCard` with live progress bar + **Download / Cancel / Delete** controls, plus **Open HF / Open GitHub** and **Copy URL** buttons for all 5 downloadable engine models.
+  - Added **Hugging Face Model Links** sheet featuring 7 verified repos (`CoderViking/realesr-general-x4v3-onnx`, `Xenova/modnet`, `Xenova/slimsam-77-uniform`, `Heliosoph/realesrgan-onnx`, `smile-forge/real-esrgan-gfpgan-onnx`, `briaai/RMBG-1.4` with explicit non-commercial license notice, and `ggerganov/whisper.cpp`), explaining one-tap Download vs `+ .onnx` Import.
+- **AI Director & Edit by Text** (`ui/editor/panels/AiDirectorLogic.kt`, `AiDirectorPanel.kt`):
+  - 3-tab panel (**Edit by Text**, **AI Director**, **History**) accessible from both the root editor dock and video clip bar (`Panel.AiDirector`).
+  - **10 creative directions**: `Cinematic`, `Romantic`, `Documentary`, `Minimal`, `Fast-Paced`, `Commercial`, `Travel`, `Wedding`, `Social Media`, `Music Video`.
+  - **Offline Rule Planner** (English/Hinglish/Hindi keywords: grade, motion, `concat.dissolve`/`blur-dissolve`/`fade-black` transitions, slow-mo/speed-up, match color, music auto-ducking, silence removal, 9:16/16:9/1:1 canvas switch, editable Hindi/English title).
+  - **Optional BYOK Cloud AI planner** routed via `AiStudioManager` with strict allowlist JSON validation (`ALLOWED_OPS`, `ALLOWED_PATCH_KEYS`, `ALLOWED_KEY_PROPS`, `ALLOWED_TRANSITIONS`, `MAX_OPS_PER_PLAN = 120`, zero arbitrary code, locked tracks skipped).
+  - Mandatory step-by-step **Preview & Approval** view before executing `applyBatch` or session actions, plus session History and one-tap **Undo Last Edit**.
+- **Tests**: Added `PhaseEAiDirectorTest.kt` (5/5 passed). Total JUnit 4 suite: **53/53 passed**.
+
+### Fixed
+- `PhaseEAiDirectorTest` caught `AiDirectorLogic` auto-ducking selecting the active video clip (`v1`) instead of the actual `audio` music track (`m1`). Fixed to prefer `kind == "audio"` tracks first.
+
 ## 0.7.0-beta (`versionCode 70001` / `700012` for `arm64-v8a`) — Android-Only Phase D: VFX & Compositing Studio
 
 ### Added

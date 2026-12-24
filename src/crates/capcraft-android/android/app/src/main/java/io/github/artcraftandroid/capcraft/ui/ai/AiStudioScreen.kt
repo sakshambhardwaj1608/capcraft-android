@@ -58,10 +58,14 @@ import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.core.AiModelRecord
 import io.github.artcraftandroid.capcraft.core.AiStorageSummary
 import io.github.artcraftandroid.capcraft.core.CustomOnnxRunResult
+import io.github.artcraftandroid.capcraft.core.ModelDownloadListener
 import io.github.artcraftandroid.capcraft.core.OnnxInspectionView
 import io.github.artcraftandroid.capcraft.core.OnnxTestResultView
 import io.github.artcraftandroid.capcraft.core.aiStorageSummary
+import io.github.artcraftandroid.capcraft.core.cancelEngineModelDownload
 import io.github.artcraftandroid.capcraft.core.deleteCustomModel
+import io.github.artcraftandroid.capcraft.core.deleteEngineModel
+import io.github.artcraftandroid.capcraft.core.downloadEngineModel
 import io.github.artcraftandroid.capcraft.core.importCustomOnnxModel
 import io.github.artcraftandroid.capcraft.core.inspectOnnxModel
 import io.github.artcraftandroid.capcraft.core.listAiModels
@@ -373,6 +377,21 @@ private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit
     var lastTest by remember { mutableStateOf<Pair<String, OnnxTestResultView>?>(null) }
     var runTargetModel by remember { mutableStateOf<AiModelRecord?>(null) }
     var lastRunResult by remember { mutableStateOf<Pair<String, CustomOnnxRunResult>?>(null) }
+    var downloadingId by remember { mutableStateOf<String?>(null) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var showHfSheet by remember { mutableStateOf(false) }
+
+    val openUrl: (String) -> Unit = { url ->
+        runCatching {
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+        }.onFailure { onToast("Could not open link: $url") }
+    }
+    val copyUrl: (String) -> Unit = { url ->
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("Model URL", url))
+        onToast("Link copied to clipboard")
+    }
 
     val photoRunLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -513,14 +532,75 @@ private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit
 
             Spacer(Modifier.height(10.dp))
 
+            // Verified Hugging Face Model Hub card (answers Download vs Import + direct HF links)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Palette.Accent.copy(alpha = 0.12f))
+                    .border(1.dp, Palette.Accent.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                    .clickable { showHfSheet = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Get Exact Models on Hugging Face",
+                        style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        "One-tap Download below (SHA-256 checked) OR open verified HF links & tap + .onnx to import.",
+                        style = Type.Tiny,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("HF Links →", style = Type.Tiny.copy(color = Palette.Accent, fontWeight = FontWeight.Bold))
+            }
+
+            Spacer(Modifier.height(8.dp))
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(models, key = { it.id }) { model ->
+                    val link = ModelDownloadCatalog.linkFor(model.id)
+                    val isDownloading = downloadingId == model.id
                     ModelCard(
                         model = model,
+                        link = link,
+                        isDownloading = isDownloading,
+                        downloadProgress = if (isDownloading) downloadProgress else 0f,
+                        onDownload = {
+                            if (downloadingId != null) {
+                                onToast("Finish or cancel the active download first.")
+                                return@ModelCard
+                            }
+                            downloadingId = model.id
+                            downloadProgress = 0f
+                            val listener = object : ModelDownloadListener {
+                                override fun onProgress(fraction: Float) {
+                                    scope.launch(Dispatchers.Main) { downloadProgress = fraction }
+                                }
+                            }
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    runCatching { downloadEngineModel(model.id, listener) }
+                                }
+                                downloadingId = null
+                                downloadProgress = 0f
+                                res.onSuccess {
+                                    onToast("Downloaded & verified ${model.name}")
+                                    refresh++
+                                }.onFailure { onToast("Download failed: ${it.userMessage}") }
+                            }
+                        },
+                        onCancelDownload = {
+                            cancelEngineModelDownload()
+                            onToast("Cancelling download (partial file kept to resume)…")
+                        },
+                        onOpenSource = { link?.let { openUrl(it.repoUrl) } },
+                        onCopyLink = { link?.let { copyUrl(it.directUrl) } },
                         onToggle = { enabled ->
                             scope.launch {
                                 withContext(Threads.commands) {
@@ -574,10 +654,15 @@ private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit
                         },
                         onDelete = {
                             scope.launch {
-                                withContext(Threads.commands) {
+                                val res = withContext(Threads.commands) {
                                     runCatching { unloadAiModels() }
-                                    runCatching { deleteCustomModel(model.id) }
-                                }.onSuccess {
+                                    if (model.source == "downloadable") {
+                                        runCatching { deleteEngineModel(model.id) }
+                                    } else {
+                                        runCatching { deleteCustomModel(model.id) }
+                                    }
+                                }
+                                res.onSuccess {
                                     onToast("Removed ${model.name}")
                                     refresh++
                                 }.onFailure { onToast(it.userMessage) }
@@ -594,6 +679,18 @@ private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit
                     )
                 }
             }
+        }
+
+        if (showHfSheet) {
+            HuggingFaceModelsSheet(
+                onOpen = openUrl,
+                onCopy = copyUrl,
+                onImportClick = {
+                    showHfSheet = false
+                    importLauncher.launch(arrayOf("*/*"))
+                },
+                onDismiss = { showHfSheet = false },
+            )
         }
 
         // Import preview + validation sheet
@@ -659,6 +756,13 @@ private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit
 @Composable
 private fun ModelCard(
     model: AiModelRecord,
+    link: EngineModelLink?,
+    isDownloading: Boolean,
+    downloadProgress: Float,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onOpenSource: () -> Unit,
+    onCopyLink: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onInspect: () -> Unit,
     onTest: () -> Unit,
@@ -703,6 +807,9 @@ private fun ModelCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Badge(if (model.installed) "INSTALLED" else "ON DEMAND", if (model.installed) Palette.Accent else Palette.TextSecondary)
             Badge(model.compatibility.uppercase(), compatColor)
+            if (link != null) {
+                Badge(link.ramTier, Color(0xFF60A5FA))
+            }
             if (model.lastInferenceMs > 0.0) {
                 Badge("${"%.0f".format(model.lastInferenceMs)} ms", Color(0xFF60A5FA))
             }
@@ -711,18 +818,126 @@ private fun ModelCard(
             Spacer(Modifier.height(6.dp))
             Text(model.notes, style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (model.path.isNotBlank() || model.source == "custom") {
+        if (link != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Source: ${link.sourceLabel} · ${link.repoUrl}",
+                style = Type.Tiny.copy(fontFamily = FontFamily.Monospace),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (isDownloading) {
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { downloadProgress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = Palette.Accent,
+                trackColor = Palette.Card,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Downloading & verifying SHA-256… ${(downloadProgress * 100).toInt()}%",
+                    style = Type.Tiny.copy(color = Palette.Accent),
+                    modifier = Modifier.weight(1f),
+                )
+                SmallBtn("Cancel", Modifier.width(74.dp), onCancelDownload, danger = true)
+            }
+        } else if (!model.installed && model.source == "downloadable" && link != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallBtn("Download", Modifier.weight(1.1f), onDownload, accent = true)
+                SmallBtn(
+                    if (link.sourceLabel.startsWith("Hugging")) "Open HF" else "Open GitHub",
+                    Modifier.weight(1f),
+                    onOpenSource,
+                )
+                SmallBtn("Copy URL", Modifier.weight(0.9f), onCopyLink)
+            }
+        } else if (model.path.isNotBlank() || model.source == "custom") {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (model.path.isNotBlank()) {
                     SmallBtn("Inspect", Modifier.weight(1f), onInspect)
-                    SmallBtn("Test", Modifier.weight(0.9f), onTest)
-                    SmallBtn("Run Photo", Modifier.weight(1.1f), onRunPhoto, accent = true)
+                    SmallBtn("Test", Modifier.weight(0.85f), onTest)
+                    SmallBtn("Run Photo", Modifier.weight(1.15f), onRunPhoto, accent = true)
                 }
-                if (model.source == "custom") {
+                if (model.source == "custom" || (model.source == "downloadable" && model.installed)) {
                     SmallBtn("Delete", Modifier.width(64.dp), onDelete, danger = true)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HuggingFaceModelsSheet(
+    onOpen: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onImportClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    Box(
+        Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Palette.Panel).clickable(enabled = false) {}
+                .navigationBarsPadding().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Hugging Face Model Links", style = Type.Title)
+                    Text(
+                        "Direct download in-app works for built-in models. For custom models, open a link below, save the .onnx file, then tap + .onnx to validate & import.",
+                        style = Type.Tiny,
+                    )
+                }
+                SmallBtn("Close", Modifier.width(64.dp), onDismiss)
+            }
+
+            Column(
+                Modifier.fillMaxWidth().height(380.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModelDownloadCatalog.HUGGING_FACE_HUB.forEach { entry ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Card)
+                            .border(1.dp, Palette.Divider, RoundedCornerShape(10.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                entry.name,
+                                style = Type.Small.copy(color = Palette.Text, fontWeight = FontWeight.SemiBold),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Badge(entry.sizeHint, Palette.Accent)
+                        }
+                        Text("${entry.category} · ${entry.ramTier} · ${entry.license}", style = Type.Tiny)
+                        Text(entry.fileHint, style = Type.Tiny)
+                        Text(
+                            entry.url,
+                            style = Type.Tiny.copy(fontFamily = FontFamily.Monospace, color = Color(0xFF93C5FD)),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallBtn("Open Hugging Face", Modifier.weight(1.2f), { onOpen(entry.url) }, accent = true)
+                            SmallBtn("Copy Link", Modifier.weight(0.8f), { onCopy(entry.url) })
+                        }
+                    }
+                }
+            }
+
+            SmallBtn("Import Downloaded .onnx File (+ .onnx)", Modifier.fillMaxWidth(), onImportClick, accent = true)
         }
     }
 }

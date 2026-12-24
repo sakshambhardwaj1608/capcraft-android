@@ -256,6 +256,7 @@ private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
     Tool("edit", "Edit", LucideIcons.Scissors) {
         vm.mainClipAtPlayhead()?.let { vm.select(it.id) } ?: run { vm.message = "Add a clip first" }
     },
+    Tool("aidirector", "AI Director", LucideIcons.Sparkles) { vm.panel = Panel.AiDirector },
     Tool("audio", "Audio", LucideIcons.Music2) { vm.dock = vm.dock + DockLevel.Group("audio") },
     Tool("text", "Text", LucideIcons.Type) { vm.dock = vm.dock + DockLevel.Group("text") },
     Tool("effects", "Effects", LucideIcons.Star) { vm.dock = vm.dock + DockLevel.Group("effects") },
@@ -449,6 +450,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             add(Tool("adjust", "Adjust", LucideIcons.Settings2) { vm.panel = Panel.Adjust })
             add(Tool("colorstudio", "Color Studio", LucideIcons.Palette) { vm.panel = Panel.ColorStudio })
             add(Tool("vfxstudio", "VFX Studio", LucideIcons.WandSparkles) { vm.panel = Panel.VfxStudio })
+            add(Tool("aidirector", "AI Director", LucideIcons.Sparkles) { vm.panel = Panel.AiDirector })
             add(Tool("filters", "Filters", LucideIcons.Blend) { vm.panel = Panel.Packages("filter", Panel.Target.Clip) })
             add(divider("d-look"))
             add(Tool("retouch", "Retouch", LucideIcons.Smile) { vm.panel = Panel.Retouch })
