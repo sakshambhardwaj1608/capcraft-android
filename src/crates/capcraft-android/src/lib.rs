@@ -58,6 +58,7 @@ pub mod scrubs;
 pub mod session;
 pub mod slowmo;
 pub mod speech;
+pub mod stability;
 pub mod stabilize;
 pub mod subtitles;
 pub mod templates;

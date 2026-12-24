@@ -161,6 +161,12 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     )
     /** How tall the timeline is drawn: panels cover it and the bottom bar. */
     var timelineHeight by mutableStateOf(EditorMetrics.TimelineHeight)
+    /** Compact (40%) vs expanded (56%) timeline height for multi-track editing. */
+    var timelineExpanded by mutableStateOf(false)
+    /** Snapping toggle respected by marker navigation and frame nudges. */
+    var snappingEnabled by mutableStateOf(true)
+    /** Phase A Tracks / Markers / Find / Health & Snapshots sheet. */
+    var proSheetOpen by mutableStateOf(false)
     /** The height the preview, the play bar and the timeline share, under the top bar. */
     var areaHeight by mutableStateOf(androidx.compose.ui.unit.Dp(0f))
     /** While set, a tap on the preview picks a colour (RGB) for it instead of selecting. */
@@ -692,7 +698,189 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Changes clip properties: [patch] holds the engine's field names (volume, opacity, flipH...). */
     fun patch(clipId: String, patch: JSONObject, gesture: String? = null) {
+        if (isClipLocked(clipId)) {
+            message = "Track is locked — unlock it in Tracks to edit"
+            return
+        }
         command(JSONObject().put("op", "updateClip").put("clipId", clipId).put("patch", patch), gesture)
+    }
+
+    // ── Phase A: Frame Step, Markers, Track Controls, Relink & Snapshot Restore ──
+
+    /** Steps playhead by one exact timeline frame. */
+    fun stepFrame(forward: Boolean) {
+        stop()
+        val t = timeline ?: return
+        val next = TimelineProLogic.stepFrameUs(
+            playheadUs = playhead,
+            durationUs = t.durationUs,
+            fpsNum = t.fpsNum,
+            fpsDen = t.fpsDen,
+            forward = forward,
+        )
+        scrub(next)
+    }
+
+    fun markers(): List<TimelineMarker> =
+        TimelineProLogic.parseMarkers(runCatching { session?.extra(TimelineProLogic.MARKERS_EXTRA_KEY) }.getOrNull())
+
+    fun addMarkerAtPlayhead(label: String) {
+        val current = markers()
+        val next = current + TimelineMarker(
+            id = "mk-${System.currentTimeMillis()}",
+            timeUs = playhead,
+            label = label.trim().ifBlank { "Marker" }.take(40),
+        )
+        command(
+            JSONObject()
+                .put("op", "setTimelineExtra")
+                .put("key", TimelineProLogic.MARKERS_EXTRA_KEY)
+                .put("value", JSONArray(TimelineProLogic.encodeMarkers(next))),
+        )
+        message = "Added marker"
+    }
+
+    fun removeMarker(id: String) {
+        val next = markers().filterNot { it.id == id }
+        command(
+            JSONObject()
+                .put("op", "setTimelineExtra")
+                .put("key", TimelineProLogic.MARKERS_EXTRA_KEY)
+                .put("value", if (next.isEmpty()) JSONObject.NULL else JSONArray(TimelineProLogic.encodeMarkers(next))),
+        )
+    }
+
+    fun jumpMarker(forward: Boolean) {
+        stop()
+        val target = if (forward) TimelineProLogic.nextMarker(markers(), playhead)
+        else TimelineProLogic.prevMarker(markers(), playhead)
+        if (target == null) {
+            message = if (forward) "No next marker" else "No previous marker"
+        } else {
+            scrub(target.timeUs)
+            message = "Marker: ${target.label}"
+        }
+    }
+
+    fun lockedTracks(): Set<String> =
+        TimelineProLogic.parseLockedTracks(runCatching { session?.extra(TimelineProLogic.LOCKED_TRACKS_EXTRA_KEY) }.getOrNull())
+
+    fun isClipLocked(clipId: String): Boolean {
+        val row = rowOf(clipId) ?: return false
+        return row.trackId in lockedTracks()
+    }
+
+    fun toggleTrackLock(trackId: String) {
+        val next = lockedTracks().toMutableSet()
+        val locked = if (trackId in next) {
+            next.remove(trackId)
+            false
+        } else {
+            next.add(trackId)
+            true
+        }
+        command(
+            JSONObject()
+                .put("op", "setTimelineExtra")
+                .put("key", TimelineProLogic.LOCKED_TRACKS_EXTRA_KEY)
+                .put("value", if (next.isEmpty()) JSONObject.NULL else JSONArray(TimelineProLogic.encodeLockedTracks(next))),
+        )
+        message = if (locked) "Track locked" else "Track unlocked"
+    }
+
+    fun trackNames(): Map<String, String> =
+        TimelineProLogic.parseTrackNames(runCatching { session?.extra(TimelineProLogic.TRACK_NAMES_EXTRA_KEY) }.getOrNull())
+
+    fun renameTrack(trackId: String, name: String) {
+        val clean = name.trim().take(32)
+        val next = trackNames().toMutableMap()
+        if (clean.isEmpty()) next.remove(trackId) else next[trackId] = clean
+        command(
+            JSONObject()
+                .put("op", "setTimelineExtra")
+                .put("key", TimelineProLogic.TRACK_NAMES_EXTRA_KEY)
+                .put("value", if (next.isEmpty()) JSONObject.NULL else JSONObject(TimelineProLogic.encodeTrackNames(next))),
+        )
+    }
+
+    fun setTrackMuted(trackId: String, muted: Boolean) {
+        command(
+            JSONObject()
+                .put("op", "setTrackFlag")
+                .put("trackId", trackId)
+                .put("flag", "muted")
+                .put("value", muted),
+        )
+    }
+
+    fun setTrackVisible(trackId: String, visible: Boolean) {
+        command(
+            JSONObject()
+                .put("op", "setTrackFlag")
+                .put("trackId", trackId)
+                .put("flag", "visible")
+                .put("value", visible),
+        )
+    }
+
+    fun toggleTrackSolo(trackId: String) {
+        val rows = timeline?.rows.orEmpty()
+        val updates = TimelineProLogic.computeSoloUpdates(
+            rows.map { TrackMuteState(it.trackId, it.muted) },
+            trackId,
+        )
+        if (updates.isEmpty()) return
+        val batch = JSONArray()
+        updates.forEach { (id, muted) ->
+            batch.put(
+                JSONObject()
+                    .put("op", "setTrackFlag")
+                    .put("trackId", id)
+                    .put("flag", "muted")
+                    .put("value", muted),
+            )
+        }
+        edit { applyBatch(batch.toString()) }
+    }
+
+    fun relinkMedia(mediaId: String, uri: Uri, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            busy = "Relinking media..."
+            val res = withContext(Threads.commands) {
+                runCatching {
+                    val copied = Media.importUri(getApplication(), path, uri)
+                    io.github.artcraftandroid.capcraft.core.relinkProjectMedia(path, mediaId, copied.absolutePath)
+                }
+            }
+            busy = null
+            res.onSuccess {
+                reloadSessionAfterRestore()
+                onDone()
+            }.onFailure { fail(it) }
+        }
+    }
+
+    fun reloadSessionAfterRestore() {
+        stop()
+        viewModelScope.launch {
+            busy = "Reloading project..."
+            val reopened = withContext(Threads.commands) {
+                runCatching {
+                    pause()
+                    clearPlayback()
+                    val s = MobileSession.open(path)
+                    s to s.view()
+                }
+            }
+            busy = null
+            reopened.onSuccess { (s, view) ->
+                session = s
+                timeline = view
+                selected = null
+                playhead = playhead.coerceIn(0L, view.durationUs)
+                message = "Project reloaded safely"
+            }.onFailure { fail(it) }
+        }
     }
 
     private var beatsRead: Pair<ULong?, Map<String, List<Double>>> = null to emptyMap()

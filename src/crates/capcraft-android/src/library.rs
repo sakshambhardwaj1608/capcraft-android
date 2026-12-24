@@ -400,6 +400,10 @@ fn fresh_folder(root: &Path) -> Result<PathBuf, MobileError> {
 
 /// `path`, when it is a project folder inside the library: nothing outside
 /// it is ever deleted or rewritten.
+pub(crate) fn inside_library_pub(path: &str) -> Result<PathBuf, MobileError> {
+    inside_library(path)
+}
+
 fn inside_library(path: &str) -> Result<PathBuf, MobileError> {
     let root = std::fs::canonicalize(&context()?.projects)
         .map_err(|error| format!("could not read the projects folder: {error}"))?;

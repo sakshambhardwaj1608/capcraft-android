@@ -16,8 +16,9 @@
 
 <p align="center">
   <a href="https://github.com/sakshambhardwaj1608/capcraft-android/releases/latest"><b>⬇ Download Latest APK (ARM64)</b></a> ·
+  <a href="ANDROID_ROADMAP.md">Android Roadmap</a> ·
   <a href="LIGHTWEIGHT_MODEL_STRATEGY.md">Lightweight Model Strategy</a> ·
-  <a href="ARCHITECTURE_PLAN.md">Architecture Plan</a> ·
+  <a href="ECOSYSTEM_AUDIT.md">Ecosystem Audit</a> ·
   <a href="BUILD.md">Build Instructions</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="TEST_REPORT.md">Test Report</a>
@@ -29,7 +30,7 @@
   <img alt="Minimum: Android 10 (API 29)" src="https://img.shields.io/badge/min-Android%2010%20%28API%2029%29-blue?style=flat">
   <img alt="Target: Android 16 (API 36)" src="https://img.shields.io/badge/target-Android%2016%20%28API%2036%29-blue?style=flat">
   <img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat">
-  <img alt="Status: v0.3.0-beta" src="https://img.shields.io/badge/version-0.3.0--beta-lightblue?style=flat">
+  <img alt="Status: v0.4.0-beta" src="https://img.shields.io/badge/version-0.4.0--beta-lightblue?style=flat">
 </p>
 
 <p align="center">

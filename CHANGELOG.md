@@ -2,6 +2,26 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.4.0-beta (`versionCode 40001` / `400012` for `arm64-v8a`) — Android-Only Phase A: Professional Timeline & Project Stability
+
+### Added
+- **Android-Only Master Roadmap** ([ANDROID_ROADMAP.md](ANDROID_ROADMAP.md)): Aligns Phases A–I exclusively to Android smartphones and tablets (no desktop frontend work), reusing existing Rust/Kotlin systems.
+- **Rust Project Stability & Integrity Bridge** (`src/crates/capcraft-android/src/stability.rs`):
+  - Manifest-only version snapshots (`create_project_snapshot`, `list_project_snapshots`, `restore_project_snapshot`, `delete_project_snapshot`, max 15 retained) — never duplicates multi-GB source videos.
+  - Automatic `"Before Restore"` and `"Before Relink"` safety snapshots + `concat_project::from_document` validation before overwriting `concat.json`.
+  - Integrity checker (`check_project_integrity`): schema check, invalid clip detection, missing media listing, orphaned `.part.` temp count, and storage breakdown.
+  - Missing media relinker (`relink_project_media`) validated through `concat_host::media::probe`.
+  - Safe cache cleaner (`clean_project_cache`): removes disposable caches and broken `.part.` files while strictly preserving `reverse-`, `enhance-`, and `stabilize-` clips and never touching user media.
+- **Timeline Pro Controls & UI** (`ui/editor/TimelineProLogic.kt`, `TimelineProSheet.kt`, `EditorViewModel.kt`, `EditorScreen.kt`):
+  - Frame-by-frame playhead stepping (`◀` / `▶` in `PlayBar`) with exact `fpsNum/fpsDen` math (`24`/`30`/`29.97`/`60` fps).
+  - Persistent undoable Timeline Markers (`capcraftMarkers`): add at playhead, prev/next jump, delete.
+  - Track Manager sheet: **Mute**, **Hide/Show**, **Solo** (batched undoable `setTrackFlag`), **Lock** (`capcraftLockedTracks`, guarded on clip edits in `EditorViewModel.patch`), **Rename** (`capcraftTrackNames`), and RAM-aware active track budget notice.
+  - Live **Clip Search** across all tracks (name/text/kind) with tap-to-seek & select.
+  - **Compact / Expanded Timeline** toggle (`40%` ↔ `56%` height) and **Snap ON/OFF** toggle.
+  - Human-readable Undo/Redo labels in `history.rs` (`Marker`, `Track lock`, `Track name`).
+- **Creator Ecosystem Phase 0–1 Foundation** (from `c127054`): `ECOSYSTEM_AUDIT.md`, deterministic `.ccpkg` archive security core (`PackageArchive.kt`), `AssetRegistry.kt`, `SchemaMigration.kt`, declarative `PluginValidator.kt`, SDK docs & real SHA-256 sample plugins.
+- **Automated Tests**: Added `PhaseATimelineTest.kt` (5/5 passed) + `stability.rs` unit tests (source included; Rust host test runner not invoked on this Android-only cross-compile target). Total JUnit 4 suite: **35/35 passed**.
+
 ## 0.3.0-beta (`versionCode 30001` / `300012` for `arm64-v8a`) — AI Studio & Multi-Provider BYOK Integration
 
 ### Added

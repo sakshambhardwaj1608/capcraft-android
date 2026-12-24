@@ -1,0 +1,35 @@
+# CapCraft Pro — Android-Only Advanced Editor Roadmap (Phases A–I)
+
+**Platform Scope**: **Android smartphones and tablets ONLY** (`minSdk 29`, `targetSdk 36`, `compileSdk 37`, `arm64-v8a`).  
+No Windows, Linux, macOS, iOS, or desktop frontend work is planned or pursued in this repository.
+
+**Reuse Policy**: Preserves and extends the existing Rust engine (`concat-*` + `capcraft-android` UniFFI `=0.32.2`), Jetpack Compose UI, Template Studio, BYOK AI Studio (`ai/`), ONNX Studio (`ai_studio.rs`), Asset Registry & `.ccpkg` foundation (`ecosystem/`), and Export Engine.
+
+---
+
+## Verified Starting Point (`v0.3.0-beta` + Phase 1 Foundation)
+- **Already working in engine/app**: Multi-layer timeline (`lanes.rs`, `Timeline.kt`), trim/split/merge/freeze/reverse/extract-audio, speed & speed curves, basic keyframes (`toggle_keyframe`), transitions & 250 `concat-effects` packages, chroma key, masks, motion tracking & camera tracking panels, beat detection & Beat-Sync Montage, voiceovers, auto-captions/SRT, undo/redo with named history (`history.rs`), autosave, foreground export service, `MediaCodec` H.264/H.265 presets & fallback, 4 starter templates + 20–100 slot builder, 12 BYOK AI tools (Gemini/Groq/NVIDIA/Cloudflare), offline Local ONNX runner, and `.ccpkg` / `AssetRegistry` / `PluginValidator` core.
+- **Not yet tested on physical Android hardware**: Device benchmarks, `AndroidKeyStore`, `MediaCodec` export speeds, thermal throttling, and live cloud API keys. No competitor performance superiority is claimed without measured benchmarks.
+
+---
+
+## Phased Execution Plan (Part 21 Order)
+
+| Phase | Focus | Key Engine / UI Additions | Status |
+|---|---|---|---|
+| **Phase A** | **Professional Timeline & Project Stability** | `stability.rs` (immutable project snapshots, safe auto-backup restore, integrity check, missing media detection & relink, cache cleanup keeping `reverse-`/`enhance-`/`stabilize-`); frame-by-frame stepping (`◀ 1f` / `1f ▶`); persistent undoable timeline markers (`capcraftMarkers`); Track Manager sheet (mute/hide/solo/lock/rename + RAM-aware track budget); clip/marker search; compact/expanded timeline toggle; snap toggle | **Implementing Now (`v0.4.0-beta`)** |
+| **Phase B** | **Keyframe & Motion Studio** | Dedicated workspace over `setClipKey`/`setEffectKey` with Bezier/ease-in/out presets, copy/paste/align keyframes, motion graph editor, Ken Burns presets, 2D parallax | Planned |
+| **Phase C** | **Color & Audio Studio** | Dedicated Color workspace (wheels, RGB curves, HSL, before/after, shot matching, SDR/explicit HDR guard) + Audio workspace (EQ, compressor, limiter, silence detection, auto-ducking, LUFS normalize) | Planned |
+| **Phase D** | **VFX & Compositing** | Reorderable/disable/duplicate effect stack UI, blend modes, luma/chroma/color key refinements, animated masks, adjustment layers | Planned |
+| **Phase E** | **AI Director & Edit by Text** | Structured intent → validated internal command batch (`apply_batch`) with storyboard preview, user approval, zero arbitrary code execution, reversible undo | Planned |
+| **Phase F** | **AI Object Tracking & Media Intelligence** | Local ONNX/optical-flow tracking with confidence & manual correction; offline scene/blur/duplicate/best-shot scoring | Planned |
+| **Phase G** | **Smart Reframe & Advanced Subtitles** | 9:16/16:9/1:1/4:5/3:4 face/subject-aware crop w/ blurred fill & preview; word-highlight/karaoke Hindi/Hinglish subtitles | Planned |
+| **Phase H** | **Render Optimization & Export Queue** | Background export queue, storage/time estimator, software fallback diagnostics, VFR/mixed-FPS validation | Planned |
+| **Phase I** | **Creator Workflow Integration & QA** | Connect Creator Studio UI & local Marketplace UI to `ecosystem/` `.ccpkg` + `AssetRegistry` + `PluginValidator`; optional Hugging Face BYOK adapter; real Android 15 6 GB RAM hardware benchmark suite | Planned |
+
+---
+
+## Phase A Rules & Non-Goals
+- **No fake buttons**: Every control added in Phase A calls a real Rust/engine function (`stability.rs`, `setTimelineExtra`, `SetTrackFlag`, `apply_batch`) or real Compose state (zoom/height/snap).
+- **Zero destructive shortcuts**: Restoring a snapshot always creates an automatic `"Before Restore"` snapshot first; cache cleanup strictly refuses to touch user media or `KEPT_COPIES` (`reverse-`, `enhance-`, `stabilize-`).
+- **6 GB RAM friendly**: Snapshots copy only `concat.json` (tiny JSON manifest, typically tens of KB), never duplicating multi-GB source video files.

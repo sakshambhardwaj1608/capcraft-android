@@ -142,6 +142,9 @@ pub(crate) fn name_of(commands: &[Command]) -> String {
         "setTimelineExtra" => match value.get("key").and_then(Value::as_str).unwrap_or_default() {
             "capcraftBackground" | "capcraftBackgrounds" => "Background",
             "capcraftAnimations" => "Animation",
+            "capcraftMarkers" => "Marker",
+            "capcraftLockedTracks" => "Track lock",
+            "capcraftTrackNames" => "Track name",
             _ => PLAIN,
         },
         _ => PLAIN,

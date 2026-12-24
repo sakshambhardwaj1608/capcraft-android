@@ -129,6 +129,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     BackHandler {
         when {
             exporting -> exporting = false
+            vm.proSheetOpen -> vm.proSheetOpen = false
             vm.editingCover -> vm.editingCover = false
             vm.fullscreen -> vm.fullscreen = false
             vm.panel != null -> vm.panel = null
@@ -158,7 +159,8 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // the preview and the timeline share what the bars leave, about 60:40
                 val free = maxHeight - EditorMetrics.PlayBarHeight
-                val timelineHeight = maxOf(EditorMetrics.TimelineHeight, free * 0.4f)
+                val ratio = if (vm.timelineExpanded) 0.56f else 0.4f
+                val timelineHeight = maxOf(EditorMetrics.TimelineHeight, free * ratio)
                 vm.timelineHeight = timelineHeight
                 vm.areaHeight = maxHeight
                 Column(Modifier.fillMaxSize()) {
@@ -185,6 +187,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         if (vm.fullscreen) FullscreenPreview(vm)
         if (vm.exportSheet) ExportSheet(vm, onExport = ::export)
         if (vm.editingCover) CoverEditor(vm, onClose = { vm.editingCover = false })
+        if (vm.proSheetOpen) TimelineProSheet(vm) { vm.proSheetOpen = false }
         vm.busy?.let { Busy(it) }
         if (exporting) {
             ExportScreen(vm, onClose = { exporting = false }, onHome = { exporting = false; leave() })
@@ -450,8 +453,17 @@ private fun PlayBar(vm: EditorViewModel) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clickable { vm.fullscreen = true }, contentAlignment = Alignment.Center) {
-                Glyph(LucideIcons.Expand, Palette.DockText, size = 24.dp, description = "Full screen")
+            Box(Modifier.size(36.dp).clickable { vm.fullscreen = true }, contentAlignment = Alignment.Center) {
+                Glyph(LucideIcons.Expand, Palette.DockText, size = 20.dp, description = "Full screen")
+            }
+            Box(Modifier.size(36.dp).clickable { vm.stop(); vm.proSheetOpen = true }, contentAlignment = Alignment.Center) {
+                Glyph(LucideIcons.Layers, Palette.Accent, size = 20.dp, description = "Tracks, markers & snapshots")
+            }
+            Box(Modifier.size(34.dp).clickable { vm.stepFrame(forward = false) }, contentAlignment = Alignment.Center) {
+                Glyph(LucideIcons.ChevronLeft, Palette.DockText, size = 19.dp, description = "Previous frame")
+            }
+            Box(Modifier.size(34.dp).clickable { vm.stepFrame(forward = true) }, contentAlignment = Alignment.Center) {
+                Glyph(LucideIcons.ChevronRight, Palette.DockText, size = 19.dp, description = "Next frame")
             }
         }
         Box(Modifier.size(44.dp).clickable { vm.togglePlay() }, contentAlignment = Alignment.Center) {
