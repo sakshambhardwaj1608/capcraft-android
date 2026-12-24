@@ -315,7 +315,8 @@ object AiDirectorLogic {
             val presetId = when {
                 wantsNoir -> "clean_noir"
                 wantsGolden -> "golden_hour"
-                else -> detectedStyle!!.colorPresetId
+                detectedStyle != null -> detectedStyle.colorPresetId
+                else -> "neutral"
             }
             val preset = ColorStudioLogic.PRESETS.firstOrNull { it.id == presetId }
             if (preset != null && targetClips.isNotEmpty()) {
@@ -502,11 +503,11 @@ object AiDirectorLogic {
             val op = cmd.str("op")
             val clipId = cmd.str("clipId")
             val target = clipId?.let { clipById[it] }
-            if (op !in ALLOWED_OPS || target == null || target.locked) {
+            if (op == null || op !in ALLOWED_OPS || target == null || target.locked) {
                 rejected++
                 return@forEach
             }
-            val validated = validateSingleCommand(op!!, cmd, target.name)
+            val validated = validateSingleCommand(op, cmd, target.name)
             if (validated != null) {
                 accepted += validated
             } else {

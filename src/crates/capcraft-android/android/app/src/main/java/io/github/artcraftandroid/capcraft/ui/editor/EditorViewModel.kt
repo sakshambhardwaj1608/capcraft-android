@@ -95,6 +95,8 @@ sealed interface Panel {
     data object VfxStudio : Panel
     data object AiDirector : Panel
     data object MediaIntel : Panel
+    data object SmartReframe : Panel
+    data object SubtitleStudio : Panel
     data object Layer : Panel
     /** What an effect on the timeline treats: the main track alone, or every picture. */
     data object EffectObject : Panel
@@ -1154,9 +1156,24 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Every picture on the main track scaled to fill the frame (cropping), or back to fitting it. */
     fun fillAll(fill: Boolean) {
-        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
+        val tl = timeline ?: return
+        val main = tl.rows.firstOrNull { it.kind == RowKind.MAIN } ?: return
+        val cw = tl.width.toInt()
+        val ch = tl.height.toInt()
         val batch = org.json.JSONArray()
-        main.clips.forEach { c -> batch.put(JSONObject().put("op", "setClipTransform").put("clipId", c.id).put("scale", if (fill) 1.0 else 1.0)) }
+        main.clips.forEach { c ->
+            val scale = if (fill) {
+                io.github.artcraftandroid.capcraft.ui.editor.panels.SmartReframeLogic.coverScaleFor(
+                    c.mediaWidth.toInt(),
+                    c.mediaHeight.toInt(),
+                    cw,
+                    ch,
+                )
+            } else {
+                1.0
+            }
+            batch.put(JSONObject().put("op", "setClipTransform").put("clipId", c.id).put("scale", scale))
+        }
         edit { applyBatch(batch.toString()) }
     }
 

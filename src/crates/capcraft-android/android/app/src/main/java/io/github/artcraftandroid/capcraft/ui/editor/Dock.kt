@@ -258,6 +258,8 @@ private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
     },
     Tool("aidirector", "AI Director", LucideIcons.Sparkles) { vm.panel = Panel.AiDirector },
     Tool("mediaintel", "Media Intel", LucideIcons.Eye) { vm.panel = Panel.MediaIntel },
+    Tool("smartreframe", "Reframe", LucideIcons.Ratio) { vm.panel = Panel.SmartReframe },
+    Tool("subtitlestudio", "Sub Studio", LucideIcons.Captions) { vm.panel = Panel.SubtitleStudio },
     Tool("audio", "Audio", LucideIcons.Music2) { vm.dock = vm.dock + DockLevel.Group("audio") },
     Tool("text", "Text", LucideIcons.Type) { vm.dock = vm.dock + DockLevel.Group("text") },
     Tool("effects", "Effects", LucideIcons.Star) { vm.dock = vm.dock + DockLevel.Group("effects") },
@@ -322,6 +324,7 @@ private fun groupTools(vm: EditorViewModel, id: String, pickers: Pickers): List<
         Tool("entercaptions", "Enter captions", LucideIcons.TextCursorInput) { vm.panel = Panel.EnterCaptions },
         Tool("autocaptions", "Auto Captions", LucideIcons.Captions) { vm.panel = Panel.Captions },
         Tool("captiontemplates", "Caption templates", LucideIcons.LayoutTemplate) { vm.panel = Panel.CaptionTemplates },
+        Tool("subtitlestudio", "Sub Studio", LucideIcons.Captions) { vm.panel = Panel.SubtitleStudio },
         Tool("autolyrics", "Auto lyrics", LucideIcons.Music) { vm.panel = Panel.Lyrics },
         Tool("importcaptions", "Import captions", LucideIcons.FolderOpen) { pickers.captions { vm.importCaptions(it) } },
         Tool("exportcaptions", "Export captions", LucideIcons.Download) { vm.exportCaptions { name -> pickers.saveCaptions(name) { vm.saveCaptions(it) } } },
@@ -405,6 +408,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             Tool("style", "Style", LucideIcons.ALargeSmall) { vm.panel = Panel.Text(clip.id) },
             // every caption's words in one list
             Tool("editcaptions", "Edit captions", LucideIcons.TextCursorInput) { vm.panel = Panel.BatchEdit },
+            Tool("subtitlestudio", "Sub Studio", LucideIcons.Captions) { vm.panel = Panel.SubtitleStudio },
             duplicate,
             delete,
             Tool("tts", "Text to speech", LucideIcons.AudioLines) { vm.panel = Panel.Speech(clip.id) },
@@ -465,6 +469,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             add(divider("d-shape"))
             add(Tool("transform", "Transform", LucideIcons.Crop) { vm.clipLevel = "transform" })
             if (!main) add(Tool("layer", "Layer", LucideIcons.Layers) { vm.panel = Panel.Layer })
+            add(Tool("smartreframe", "Reframe", LucideIcons.Ratio) { vm.panel = Panel.SmartReframe })
             add(Tool("autoreframe", "Auto reframe", LucideIcons.Ratio) { vm.panel = Panel.AutoReframe })
             if (video) {
                 add(Tool("stabilize", "Stabilize", LucideIcons.Vibrate) { vm.panel = Panel.Stabilize })

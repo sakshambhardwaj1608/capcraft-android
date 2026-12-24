@@ -2,6 +2,27 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.10.0-beta (`versionCode 100001` / `1000012` for `arm64-v8a`) — Bug Audit, In-App Auto-Updater & Phase G (Smart Reframe + Subtitle Studio)
+
+### Added
+- **Play-Store-Style In-App Auto-Updater** (`engine/AppUpdaterLogic.kt`, `engine/AppUpdater.kt`, `ui/settings/AppUpdateUi.kt`, `ui/home/HomeScreen.kt`, `ui/settings/SettingsScreen.kt`):
+  - Queries GitHub Releases (`/releases?per_page=15`, avoiding `/releases/latest` 404s on `-beta` prereleases) silently every 6 hours on launch and on demand via **Settings → App Updates → Check for Updates**.
+  - Surfaces an **Update Available** banner above the Home bottom bar plus a fullscreen Compose `Dialog` (`AppUpdateDialog`) showing installed vs. new version, APK size, release notes, live download progress, SHA-256 verification status (`SHA256SUMS.txt`), and signing-key compatibility check.
+  - Enforces HTTPS-only downloads (including post-redirect protocol check), 250 MB safety cap, partial-file cleanup on error/cancel, `REQUEST_INSTALL_PACKAGES` permission prompt, and official Android Package Installer launch via `FileProvider` (`cache-path` `updates/`).
+  - Updated `.github/workflows/build-and-publish-apk.yml` to trigger automatically on `v*` tag pushes, optionally decode persistent `CAPCRAFT_KEYSTORE_BASE64` secrets (`CAPCRAFT_KEYSTORE_PASSWORD`, `CAPCRAFT_KEY_ALIAS`, `CAPCRAFT_KEY_PASSWORD`) so future updates install in-place without uninstalling, and clean up the temporary keystore via `trap ... EXIT`.
+- **Phase G — Smart Reframe Studio** (`ui/editor/panels/SmartReframeLogic.kt`, `SmartReframePanel.kt`):
+  - 3 tabs (**Ratio & Guide**, **Fill & Focus**, **AI Track**) supporting `9:16`, `16:9`, `1:1`, `4:5`, `3:4`, `4:3`, `21:9`, and clamped even custom dimensions (`320..4096`), live safe-area guide preview canvas (Reels/Shorts, Portrait feed, Square, Broadcast 90%), **Fill / Crop** (with edge-safe Center/Upper/Lower/Left/Right focus anchors), **Fit + Blur BG** (`level 1..4`), **Fit + Black**, manual Zoom/Pan sliders, Track Lock guarding, single/all-main apply, and shortcut to AI person-tracking `AutoReframe`.
+- **Phase G — Subtitle Studio** (`ui/editor/panels/SubtitleStudioLogic.kt`, `SubtitleStudioPanel.kt`):
+  - 4 tabs (**Templates**, **Karaoke**, **Position**, **Export**) with 7 caption presets including **Hindi Clean** and **Hindi Gold** using the embedded `Noto Sans Devanagari` font, timing-conserving **Karaoke Word-Chunk Splitter** (1 undo step via gesture-grouped splits), `[Speaker]` label prefix/strip helper, Reels-safe/lower-third/center/top vertical placement presets, and UTF-8 `.srt` / `.vtt` export via Android `CreateDocument`.
+- **Tests & Navigation**: Wired `Panel.SmartReframe` and `Panel.SubtitleStudio` into `EditorViewModel.kt`, `PanelHost.kt`, and `Dock.kt` (root dock, video/image clip bar, captions group, caption clip bar). Added `AppUpdaterLogicTest.kt` (3 tests) and `PhaseGStudioTest.kt` (6 tests). Total JUnit 4 suite: **68/68 passed**.
+
+### Fixed
+- **Editor `fillAll(true)` No-Op Bug** (`ui/editor/EditorViewModel.kt`): Both `fill = true` and `fill = false` previously sent `scale = 1.0`; now computes real cover scale via `SmartReframeLogic.coverScaleFor`.
+- **AppUpdateDialog Layout Bug** (`ui/settings/AppUpdateUi.kt`): Wrapped modal in Compose `Dialog` (`usePlatformDefaultWidth = false`) so it renders properly fullscreen from both `SettingsScreen` (previously trapped inside `GroupCard`) and `HomeScreen`.
+- **Updater Thread Safety & Truthful Verification** (`engine/AppUpdater.kt`): Throttled `downloadProgress` writes onto `Dispatchers.Main`, deleted `.part` files on failure/cancel, verified redirected URL stays HTTPS, and added `sha256Verified` state so UI never claims verification when `SHA256SUMS.txt` is unavailable.
+- **README Broken Prerelease Link** (`README.md`): Changed `/releases/latest` (404 on `-beta` prereleases) to `/releases`.
+- **Prior Audit Fixes** (included in this release): Removed `!!` assertions in `AiDirectorLogic.kt`; applied resized `TimelineView` immediately in `AutoReframe.kt`; returned `Boolean` from `savePngToGallery` in `AiStudioScreen.kt`.
+
 ## 0.9.1-beta (`versionCode 90101` / `901012` for `arm64-v8a`) — Hotfix: ONNX Dynamic RAM Estimate & Native Photo Runners
 
 ### Fixed

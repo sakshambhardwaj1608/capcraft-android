@@ -3,4 +3,6 @@
     <cache-path name="exports" path="exports/" />
     <!-- what the phone's camera records for Shoot and record, before the project takes a copy -->
     <cache-path name="captures" path="captures/" />
+    <!-- verified APKs downloaded by the in-app updater -->
+    <cache-path name="updates" path="updates/" />
 </paths>

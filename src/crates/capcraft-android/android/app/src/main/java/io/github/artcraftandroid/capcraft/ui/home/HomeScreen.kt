@@ -431,6 +431,26 @@ fun HomeScreen(
                     }
                 }
             }
+            var showUpdateDialog by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                io.github.artcraftandroid.capcraft.engine.AppUpdater.init(homeContext)
+                io.github.artcraftandroid.capcraft.engine.AppUpdater.checkForUpdates(homeContext, force = false)
+            }
+            val foundUpdate = io.github.artcraftandroid.capcraft.engine.AppUpdater.available
+            if (foundUpdate != null && !io.github.artcraftandroid.capcraft.engine.AppUpdater.bannerDismissed) {
+                io.github.artcraftandroid.capcraft.ui.settings.UpdateAvailableBanner(
+                    update = foundUpdate,
+                    onUpdateClick = { showUpdateDialog = true },
+                    onDismiss = { io.github.artcraftandroid.capcraft.engine.AppUpdater.dismissBanner(homeContext) },
+                )
+            }
+            if (showUpdateDialog && foundUpdate != null) {
+                io.github.artcraftandroid.capcraft.ui.settings.AppUpdateDialog(
+                    update = foundUpdate,
+                    onDismiss = { showUpdateDialog = false },
+                    onToast = { message = it },
+                )
+            }
             val picked = managing
             if (picked != null && tab == 1) {
                 SelectBar(

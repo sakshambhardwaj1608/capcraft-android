@@ -1,12 +1,15 @@
 name: Build & Publish CapCraft Pro APK
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag to publish APKs under (e.g. v0.2.0-beta)"
+        description: "Release tag to publish APKs under (e.g. v0.10.0-beta)"
         required: false
-        default: "v0.2.0-beta"
+        default: ""
 
 permissions:
   contents: write
@@ -34,6 +37,7 @@ jobs:
         run: |
           version="$(sed -n 's/^capcraft\.version=//p' src/crates/capcraft-android/android/gradle.properties)"
           tag="${{ github.event.inputs.release_tag }}"
+          if [ -z "$tag" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then tag="${{ github.ref_name }}"; fi
           if [ -z "$tag" ]; then tag="v$version"; fi
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
@@ -85,7 +89,19 @@ jobs:
       - name: Build Debug & Release APKs
         env:
           VERSION: ${{ steps.meta.outputs.version }}
+          CAPCRAFT_KEYSTORE_BASE64: ${{ secrets.CAPCRAFT_KEYSTORE_BASE64 }}
+          CAPCRAFT_KEYSTORE_PASSWORD: ${{ secrets.CAPCRAFT_KEYSTORE_PASSWORD }}
+          CAPCRAFT_KEY_ALIAS: ${{ secrets.CAPCRAFT_KEY_ALIAS }}
+          CAPCRAFT_KEY_PASSWORD: ${{ secrets.CAPCRAFT_KEY_PASSWORD }}
         run: |
+          trap 'rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          if [ -n "$CAPCRAFT_KEYSTORE_BASE64" ]; then
+            echo "$CAPCRAFT_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export CAPCRAFT_KEYSTORE="$RUNNER_TEMP/release.jks"
+            echo "Using persistent CAPCRAFT_KEYSTORE for seamless in-app updates."
+          else
+            echo "::warning::CAPCRAFT_KEYSTORE_BASE64 secret not set — signing with ephemeral debug key (in-app upgrades require matching key)."
+          fi
           cd src
           eval "$(scripts/mobile-env.sh aarch64-linux-android)"
           cd crates/capcraft-android/android

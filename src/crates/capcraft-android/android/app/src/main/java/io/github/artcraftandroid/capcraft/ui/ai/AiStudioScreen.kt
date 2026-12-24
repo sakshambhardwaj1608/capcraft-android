@@ -417,14 +417,15 @@ private fun LocalOnnxStudioContent(onBack: () -> Unit, onToast: (String) -> Unit
                         mode = "auto",
                     )
                     inFile.delete()
-                    savePngToGallery(context, outFile, "CapCraftPro_${System.currentTimeMillis()}.png")
-                    run
+                    val saved = savePngToGallery(context, outFile, "CapCraftPro_${System.currentTimeMillis()}.png")
+                    run to saved
                 }
             }
             busy = null
             profile = DeviceCapabilities.liveSnapshot(context)
-            res.onSuccess {
-                lastRunResult = model.name to it
+            res.onSuccess { (run, saved) ->
+                lastRunResult = model.name to run
+                if (!saved) onToast("Processed OK, but could not copy image to Pictures/CapCraftPro")
                 refresh++
             }.onFailure { onToast("Run failed: ${it.userMessage}") }
         }
@@ -1180,19 +1181,20 @@ private fun PhotoRunResultDialog(name: String, result: CustomOnnxRunResult, onDi
     }
 }
 
-private fun savePngToGallery(context: android.content.Context, file: File, displayName: String) {
+private fun savePngToGallery(context: android.content.Context, file: File, displayName: String): Boolean =
     runCatching {
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, displayName)
             put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CapCraftPro")
         }
-        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return@runCatching false
         context.contentResolver.openOutputStream(uri)?.use { out ->
             file.inputStream().use { input -> input.copyTo(out) }
-        }
-    }
-}
+        } ?: return@runCatching false
+        true
+    }.getOrDefault(false)
 
 private fun queryFileName(context: android.content.Context, uri: Uri): String? = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

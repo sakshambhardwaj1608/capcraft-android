@@ -396,6 +396,46 @@ fun ProSettingsScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+        SectionTitle("App Updates")
+        GroupCard {
+            var showUpdateModal by remember { mutableStateOf(false) }
+            val upd = io.github.artcraftandroid.capcraft.engine.AppUpdater.available
+            val updStatus = io.github.artcraftandroid.capcraft.engine.AppUpdater.statusText.ifBlank {
+                "Installed v$version"
+            }
+            ToggleRow(
+                "Auto-check on launch",
+                "Check GitHub Releases silently (every 6 hrs)",
+                io.github.artcraftandroid.capcraft.engine.AppUpdater.autoCheckEnabled,
+            ) { io.github.artcraftandroid.capcraft.engine.AppUpdater.setAutoCheck(context, it) }
+            NavRow(
+                if (io.github.artcraftandroid.capcraft.engine.AppUpdater.checking) "Checking for updates…" else "Check for Updates",
+                upd?.tagName ?: "v$version",
+            ) {
+                scope.launch {
+                    val found = io.github.artcraftandroid.capcraft.engine.AppUpdater.checkForUpdates(context, force = true)
+                    if (found != null) {
+                        showUpdateModal = true
+                    } else {
+                        val err = io.github.artcraftandroid.capcraft.engine.AppUpdater.errorText
+                        onToast(err ?: "You are on the latest version (v$version)")
+                    }
+                }
+            }
+            Text(updStatus, style = Type.Tiny, modifier = Modifier.padding(bottom = 4.dp))
+            if (upd != null) {
+                NavRow("Update to ${upd.tagName}", "Install") { showUpdateModal = true }
+            }
+            if (showUpdateModal && upd != null) {
+                AppUpdateDialog(
+                    update = upd,
+                    onDismiss = { showUpdateModal = false },
+                    onToast = onToast,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
         SectionTitle("About & Licence")
         GroupCard {
             NavRow("Open-source licences (AGPL-3.0+)", null, onLicences)

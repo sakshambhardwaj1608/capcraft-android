@@ -88,7 +88,10 @@ fun AutoReframePanel(vm: EditorViewModel) {
         vm.stop()
         scope.launch(Threads.commands) {
             runCatching {
-                if (fw != t.width.toInt() || fh != t.height.toInt()) s.setCanvas(fw.toUInt(), fh.toUInt())
+                if (fw != t.width.toInt() || fh != t.height.toInt()) {
+                    val resized = s.setCanvas(fw.toUInt(), fh.toUInt())
+                    launch(Dispatchers.Main) { vm.applyView(resized) }
+                }
                 s.autoReframe(clip.id, listener)
             }.onFailure { e -> launch(Dispatchers.Main) { job = null; vm.message = e.userMessage } }
         }
