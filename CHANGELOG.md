@@ -2,6 +2,22 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.7.0-beta (`versionCode 70001` / `700012` for `arm64-v8a`) — Android-Only Phase D: VFX & Compositing Studio
+
+### Added
+- **VFX Stack Logic** (`ui/editor/panels/VfxStudioLogic.kt`):
+  - Full pure-Kotlin model matching `concat-project` `AppliedFilter` (`id`, `params`, `enabled` bypass, verbatim `keys` JSON preservation across toggle, reorder, duplicate, and remove).
+  - Curated catalog of **16 verified non-transition `kind = "effect"` packages** (`Gaussian Blur`, `Motion Blur`, `Zoom Blur`, `Glow`, `Bloom Pulse`, `Light Leak`, `Film Grain`, `Vignette`, `Old Film`, `Chromatic Aberration`, `Glitch`, `Neon Edges`, `Sharpen`, `Chroma Key`, `Luma Key`, `Feather Edge`) — excludes transition-only packages (`film-burn`, `light-leak-flash`, `glitch-warp`).
+  - All 14 engine-supported blend modes (`normal` through `exclusion`).
+- **VFX & Compositing Compose Panel** (`ui/editor/panels/VfxStudioPanel.kt`):
+  - 4 tabs (**Stack**, **Add FX**, **Keying**, **Composite**) inside a bounded scrollable `PanelFrame`.
+  - **Stack**: real `ON/OFF` non-destructive bypass (`AppliedFilter.enabled`), `▲/▼` reorder, `Copy` (duplicate preserving params & animated keys), `Reset` (restores catalog defaults & clears keys), `✕` remove, `Clear All FX`, and Track Lock guarding.
+  - **Add FX**: category filters (`All`, `Blur`, `Light`, `Texture`, `Distort`, `Keying`), quick `+ Adjustment Layer` / `+ Blur Layer`, and shortcut to the full 250+ library.
+  - **Keying**: inline **Luma Key** (threshold, softness, invert shadows vs highlights), **Chroma Key** (similarity, softness, spill suppression + frame color picker), **Feather Edge**, and AI background removal shortcut.
+  - **Composite**: 14 blend modes, opacity slider, shape/invert mask + animate mask shortcuts, layer order, effect reach (`Main video` vs `All videos`), and explicit note that track mattes / node-graph compositing are not yet supported on mobile.
+- **Navigation**: Added `Panel.VfxStudio` in `EditorViewModel.kt`, `PanelHost.kt`, and `Dock.kt` (video/image/overlay clips plus filter/effect timeline layers).
+- **Tests**: Added `PhaseDVfxTest.kt` (5/5 passed). Total JUnit 4 suite: **48/48 passed**.
+
 ## 0.6.0-beta (`versionCode 60001` / `600012` for `arm64-v8a`) — Android-Only Phase C: Color & Audio Studio
 
 ### Added

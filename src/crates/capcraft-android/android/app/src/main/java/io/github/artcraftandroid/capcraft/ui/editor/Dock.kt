@@ -448,6 +448,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             else add(Tool("tomain", "Maintrack", LucideIcons.Shuffle) { vm.switchToMain(clip) })
             add(Tool("adjust", "Adjust", LucideIcons.Settings2) { vm.panel = Panel.Adjust })
             add(Tool("colorstudio", "Color Studio", LucideIcons.Palette) { vm.panel = Panel.ColorStudio })
+            add(Tool("vfxstudio", "VFX Studio", LucideIcons.WandSparkles) { vm.panel = Panel.VfxStudio })
             add(Tool("filters", "Filters", LucideIcons.Blend) { vm.panel = Panel.Packages("filter", Panel.Target.Clip) })
             add(divider("d-look"))
             add(Tool("retouch", "Retouch", LucideIcons.Smile) { vm.panel = Panel.Retouch })
@@ -563,6 +564,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             Tool("adjust", "Adjust", LucideIcons.SlidersHorizontal) {
                 vm.panel = if (clip.effectId == "concat.adjust") Panel.Adjust else Panel.Packages("filter", Panel.Target.Layer)
             },
+            Tool("vfxstudio", "VFX Studio", LucideIcons.WandSparkles) { vm.panel = Panel.VfxStudio },
             duplicate,
             split,
             Tool("layer", "Layer", LucideIcons.Layers) { vm.panel = Panel.Layer },
@@ -570,6 +572,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
         ) else listOf(
             // an effect: its settings, another in its place, and what it treats
             Tool("adjust", "Adjust", LucideIcons.SlidersHorizontal) { vm.panel = Panel.LayerAdjust },
+            Tool("vfxstudio", "VFX Studio", LucideIcons.WandSparkles) { vm.panel = Panel.VfxStudio },
             Tool("replace", "Replace", LucideIcons.Replace) { vm.panel = Panel.Packages("effect", Panel.Target.Layer) },
             duplicate,
             Tool("object", "Object", LucideIcons.Database) { vm.panel = Panel.EffectObject },
