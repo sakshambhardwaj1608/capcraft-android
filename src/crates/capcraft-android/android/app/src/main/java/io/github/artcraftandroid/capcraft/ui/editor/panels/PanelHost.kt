@@ -130,6 +130,8 @@ fun PanelHost(vm: EditorViewModel) {
                 Panel.Retouch -> RetouchPanel(vm)
                 Panel.Graphs -> GraphsPanel(vm)
                 Panel.MotionStudio -> MotionStudioPanel(vm)
+                Panel.ColorStudio -> ColorStudioPanel(vm)
+                Panel.AudioStudio -> AudioStudioPanel(vm)
                 Panel.Layer -> LayerPanel(vm)
                 Panel.EffectObject -> EffectObjectPanel(vm)
                 Panel.LayerAdjust -> LayerAdjustPanel(vm)

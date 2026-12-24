@@ -447,6 +447,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             if (main) add(Tool("tooverlay", "Overlay", LucideIcons.Shuffle) { vm.switchToOverlay(clip) })
             else add(Tool("tomain", "Maintrack", LucideIcons.Shuffle) { vm.switchToMain(clip) })
             add(Tool("adjust", "Adjust", LucideIcons.Settings2) { vm.panel = Panel.Adjust })
+            add(Tool("colorstudio", "Color Studio", LucideIcons.Palette) { vm.panel = Panel.ColorStudio })
             add(Tool("filters", "Filters", LucideIcons.Blend) { vm.panel = Panel.Packages("filter", Panel.Target.Clip) })
             add(divider("d-look"))
             add(Tool("retouch", "Retouch", LucideIcons.Smile) { vm.panel = Panel.Retouch })
@@ -474,6 +475,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
                     add(Tool("recover", "Recover audio", LucideIcons.Undo2) { vm.recoverAudio(clip) })
                 } else {
                     add(Tool("extract", "Extract audio", LucideIcons.AudioLines, enabled = clip.audible) { vm.extractAudio(clip) })
+                    add(Tool("audiostudio", "Audio Studio", LucideIcons.AudioWaveform, enabled = clip.audible) { vm.panel = Panel.AudioStudio })
                     add(Tool("isolate", "Isolate voice", LucideIcons.Speech, enabled = clip.audible) { vm.panel = Panel.IsolateVoice })
                     add(Tool("noise", "Reduce noise", LucideIcons.AudioWaveform, enabled = clip.audible) { vm.toggleCleaner(clip, "concat.denoise", "Noise reduction") })
                     add(Tool("voice", "Audio effects", LucideIcons.Headphones, enabled = clip.audible) { vm.panel = Panel.Packages("audio", Panel.Target.Clip) })
@@ -514,6 +516,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             // a sound's speed is one ruler, no curve, as the reference has it
             Tool("speed", "Speed", LucideIcons.Gauge) { vm.panel = Panel.Speed(curve = false) },
             Tool("fade", "Fade", LucideIcons.ChartSpline) { vm.panel = Panel.Fade },
+            Tool("audiostudio", "Audio Studio", LucideIcons.AudioWaveform) { vm.panel = Panel.AudioStudio },
             Tool("isolate", "Isolate voice", LucideIcons.Speech) { vm.panel = Panel.IsolateVoice },
             Tool("voice", "Audio effects", LucideIcons.Headphones) { vm.panel = Panel.Packages("audio", Panel.Target.Clip) },
             Tool("enhance", "Enhance voice", LucideIcons.MicVocal) { vm.toggleCleaner(clip, "concat.enhance-voice", "Voice enhancement") },

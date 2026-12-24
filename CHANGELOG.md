@@ -2,6 +2,27 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.6.0-beta (`versionCode 60001` / `600012` for `arm64-v8a`) — Android-Only Phase C: Color & Audio Studio
+
+### Added
+- **Color Studio** (`ui/editor/panels/ColorStudioLogic.kt`, `ColorStudioPanel.kt`):
+  - 5-tab workspace (**Presets**, **Tone**, **Wheels**, **HSL**, **Curves**) targeting verified `concat.adjust` (13 tone/color/detail knobs, lift/gamma/gain color wheels, luma/RGB curves) and `capcraft.adjust-plus` (8-band HSL).
+  - Reuses existing `WheelsSheet`, `HslSheet`, and `GraphsSheet` from `AdjustSheets.kt` with zero duplication.
+  - 8 one-tap color presets (`Neutral Reset`, `Teal & Orange`, `Golden Hour`, `Wedding Dream`, `Moody Drama`, `Classic Film`, `Crisp Daylight`, `Clean Noir`), non-destructive Before/After toggle, local 16×16 mean-RGB **Auto Balance** (offline, no cloud upload), cross-clip **Copy / Paste / Match All** grade (`ColorGradeClipboard` + single undoable `applyBatch`), shortcut to imported `.cube` LUTs/filters, and Track Lock guarding.
+  - Explicit SDR pipeline notice (`8-bit Rec.709`; HDR editing/export not yet active on mobile).
+- **Audio Studio** (`ui/editor/panels/AudioStudioLogic.kt`, `AudioStudioPanel.kt`):
+  - 3-tab workspace (**Clean & Master**, **Tone & EQ**, **Auto-Duck**) backed by 8 verified FFmpeg filter packages (`concat.loudness`, `concat.denoise`, `concat.enhance-voice`, `concat.bass`, `concat.treble`, `capcraft.sub-boost`, `capcraft.crisp`, `capcraft.broadcast`).
+  - 5 one-tap mastering presets (`Clean Podcast`, `YouTube Crisp`, `Reels Punch`, `Warm Music Bed`, `Clear Studio FX`) preserving unrelated voice-character FX and ordering `concat.loudness` last after cleanup/EQ.
+  - Wires existing Rust `session.matchLoudness(clip.id, true)` and `session.removePauses(600_000L, emptyList())`.
+  - Undoable **Auto-Ducking** generating smooth `setClipKey("volume")` ramp keyframes under overlapping audible clips on other unmuted tracks (merges gaps ≤600 ms).
+  - Shortcuts to `Volume`, `Fade`, `Voiceover`, `Voice Filters`, and `Isolate Voice`.
+- **Navigation**: Added `Panel.ColorStudio` and `Panel.AudioStudio` in `EditorViewModel.kt`, `PanelHost.kt`, and `Dock.kt` (video/image/overlay and audio clip bars).
+- **Tests**: Added `PhaseCStudioTest.kt` (4/4 passed). Total JUnit 4 suite: **43/43 passed**.
+
+### Fixed
+- Kept `concat.loudness` strictly last in FFmpeg filter chains in both `AudioStudioLogic.upsertEffectJson` and `applyPresetFiltersJson` (caught by `PhaseCStudioTest`).
+- Ignored muted tracks when collecting Auto-Duck overlap ranges and guarded Color Studio preset taps on locked tracks before clearing `beforeBackup` or replacing the lock toast.
+
 ## 0.5.0-beta (`versionCode 50001` / `500012` for `arm64-v8a`) — Android-Only Phase B: Keyframe & Motion Studio
 
 ### Added
