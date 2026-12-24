@@ -565,10 +565,25 @@ fn validate_report(report: &mut ModelReport) {
     let weights = report.weight_bytes.max(report.file_bytes);
     let mut activation_bytes: u64 = 0;
     for tensor in report.inputs.iter().chain(report.outputs.iter()) {
-        let elems = tensor.dims.iter().fold(1u64, |acc, d| match d {
+        let is_recurrent_state = tensor.name.starts_with('r')
+            && tensor.name.len() <= 4
+            && tensor.name.chars().nth(1).is_some_and(|c| c.is_ascii_digit());
+        let elems = tensor.dims.iter().enumerate().fold(1u64, |acc, (idx, d)| match d {
             Dim::Fixed(n) => acc.saturating_mul((*n).max(1) as u64),
-            // Conservative placeholder for a 512px dynamic dimension.
-            Dim::Dynamic(_) => acc.saturating_mul(256),
+            Dim::Dynamic(name) => {
+                // Realistic mobile runtime shapes: never multiply batch*channel*H*W as 256^4!
+                let low = name.to_ascii_lowercase();
+                let placeholder: u64 = if tensor.dims.len() == 1 {
+                    1
+                } else if low.contains("batch") || (idx == 0 && tensor.dims.len() >= 3) {
+                    1
+                } else if low.contains("channel") || (idx == 1 && tensor.dims.len() == 4) {
+                    if is_recurrent_state { 16 } else { 4 }
+                } else {
+                    256
+                };
+                acc.saturating_mul(placeholder)
+            }
         });
         activation_bytes = activation_bytes.saturating_add(elems.saturating_mul(tensor.elem_bytes()));
     }
@@ -892,5 +907,48 @@ mod tests {
             assert!(report.node_count > 0, "must have nodes");
             assert_ne!(report.compatibility, Compatibility::Incompatible);
         }
+    }
+
+    #[test]
+    fn rvm_style_all_dynamic_4d_tensors_stay_within_mobile_ram_budget() {
+        let dyn4 = |name: &str| TensorInfo {
+            name: name.to_owned(),
+            dtype: "FLOAT".to_owned(),
+            dtype_code: 1,
+            dims: vec![
+                Dim::Dynamic("batch".to_owned()),
+                Dim::Dynamic("channels".to_owned()),
+                Dim::Dynamic("height".to_owned()),
+                Dim::Dynamic("width".to_owned()),
+            ],
+            has_dynamic_dims: true,
+        };
+        let mut report = ModelReport {
+            file_bytes: 14_975_696,
+            ir_version: 7,
+            producer_name: "pytorch".to_owned(),
+            producer_version: "1.9".to_owned(),
+            domain: String::new(),
+            model_version: 1,
+            graph_name: "rvm".to_owned(),
+            opsets: vec![OpsetImport { domain: String::new(), version: 12 }],
+            inputs: vec![dyn4("src"), dyn4("r1i"), dyn4("r2i"), dyn4("r3i"), dyn4("r4i")],
+            outputs: vec![dyn4("fgr"), dyn4("pha"), dyn4("r1o"), dyn4("r2o"), dyn4("r3o"), dyn4("r4o")],
+            node_count: 100,
+            op_counts: BTreeMap::from([("Conv".to_owned(), 50)]),
+            initializer_count: 50,
+            weight_bytes: 14_975_696,
+            estimated_ram_bytes: 0,
+            has_dynamic_inputs: true,
+            nnapi_friendly: true,
+            xnnpack_friendly: true,
+            compatibility: Compatibility::Compatible,
+            warnings: Vec::new(),
+            errors: Vec::new(),
+        };
+        validate_report(&mut report);
+        let mb = report.estimated_ram_bytes / (1024 * 1024);
+        assert!(mb < 512, "expected realistic mobile RAM estimate < 512 MB, got {mb} MB");
+        assert_ne!(report.compatibility, Compatibility::Incompatible);
     }
 }

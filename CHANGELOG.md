@@ -2,6 +2,19 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.9.1-beta (`versionCode 90101` / `901012` for `arm64-v8a`) — Hotfix: ONNX Dynamic RAM Estimate & Native Photo Runners
+
+### Fixed
+- **False `299839 MB` RAM Ceiling Error on Dynamic-Shape Models** (`src/crates/concat-vision/src/inspect.rs`):
+  - Dynamic dimensions were previously all replaced with `256`, turning 4D dynamic tensors (`[batch, channels, height, width]`) on `RVM MobileNetV3` into `256^4 × 4 B ≈ 17 GB` per tensor (~300 GB total).
+  - Now assigns realistic per-axis mobile placeholders (`batch = 1`, `channels = 4` or `16` for recurrent state maps `r1..r4`, `H/W = 256`, `1D = 1`), keeping RVM MobileNetV3 well within the 6 GB RAM budget. Added unit test `rvm_style_all_dynamic_4d_tensors_stay_within_mobile_ram_budget`.
+- **Native Photo Runners for Built-In Engine Models** (`src/crates/capcraft-android/src/ai_studio.rs`):
+  - `run_custom_onnx_on_image` now routes `engine.rvm-mobilenetv3`, `engine.isnet-1024`, `builtin.selfie-256`, and `engine.realesr-general-x4v3` directly to native `concat_vision::Segmenter` / `Enhancer` pipelines instead of the generic 1-input `[1, 3, H, W]` custom runner, and reports clear guidance for paired SlimSAM brush models.
+- **RVM Smoke Test Support** (`src/crates/concat-vision/src/runtime.rs`):
+  - Feeds `[1, 1, 1, 1]` zero tensors for RVM recurrent states `r1i..r4i` and `1.0` for `downsample_ratio` instead of `0.0`.
+- **UI Polish** (`ui/ai/AiStudioScreen.kt`):
+  - Hides `Run Photo` on paired `engine.slimsam-*` cards (which run inside Editor → Remove BG → Smart Brush).
+
 ## 0.9.0-beta (`versionCode 90001` / `900012` for `arm64-v8a`) — Android-Only Phase F: AI Object Tracking QA & Offline Media Intelligence
 
 ### Added

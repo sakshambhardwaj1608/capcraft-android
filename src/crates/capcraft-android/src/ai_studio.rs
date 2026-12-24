@@ -588,6 +588,76 @@ pub fn run_custom_onnx_on_image(
     mode: String,
 ) -> Result<CustomOnnxRunResult, MobileError> {
     unload_ai_models();
+
+    // Built-in engine models have specialized multi-input/recurrent or tiled pipelines;
+    // route them to their real native concat_vision runners instead of the generic 1-input runner.
+    match model_id.as_str() {
+        "engine.slimsam-77-encoder" | "engine.slimsam-77-decoder" => {
+            return Err(MobileError::Failed(
+                "SlimSAM requires both Encoder and Decoder — use it inside Editor → Remove BG → Smart Brush."
+                    .to_owned(),
+            ));
+        }
+        "builtin.selfie-256" | "engine.rvm-mobilenetv3" | "engine.isnet-1024" => {
+            let load_start = std::time::Instant::now();
+            let seg = match model_id.as_str() {
+                "builtin.selfie-256" => concat_vision::Segmenter::selfie(),
+                "engine.rvm-mobilenetv3" => concat_vision::Segmenter::person(Path::new(&model_path)),
+                _ => concat_vision::Segmenter::object(Path::new(&model_path)),
+            }
+            .map_err(MobileError::Failed)?;
+            let load_ms = load_start.elapsed().as_secs_f64() * 1000.0;
+
+            let mut frame = concat_host::media::still_at(&image_path, 0.0, 1024)
+                .map_err(MobileError::Failed)?;
+            let infer_start = std::time::Instant::now();
+            seg.begin();
+            let mask = seg.mask(&frame).map_err(MobileError::Failed)?;
+            concat_vision::apply::cut(&mut frame, &mask, &concat_vision::apply::Mapping::IDENTITY);
+            let inference_ms = infer_start.elapsed().as_secs_f64() * 1000.0;
+            drop(seg);
+
+            let pic = crate::Picture::of(frame);
+            write_png_atomic(Path::new(&output_path), pic.width, pic.height, &pic.rgba)?;
+            return Ok(CustomOnnxRunResult {
+                output_path,
+                width: pic.width,
+                height: pic.height,
+                mode_used: "cutout".to_owned(),
+                provider_used: "cpu".to_owned(),
+                load_ms,
+                inference_ms,
+            });
+        }
+        "engine.realesr-general-x4v3" => {
+            let load_start = std::time::Instant::now();
+            let enhancer = concat_vision::enhance::Enhancer::load(Path::new(&model_path))
+                .map_err(MobileError::Failed)?;
+            let load_ms = load_start.elapsed().as_secs_f64() * 1000.0;
+
+            let frame = concat_host::media::still_at(&image_path, 0.0, 640)
+                .map_err(MobileError::Failed)?;
+            let factor = concat_vision::enhance::factor_for(frame.width(), frame.height());
+            let infer_start = std::time::Instant::now();
+            let enhanced = enhancer.enhance(&frame, factor).map_err(MobileError::Failed)?;
+            let inference_ms = infer_start.elapsed().as_secs_f64() * 1000.0;
+            drop(enhancer);
+
+            let pic = crate::Picture::of(enhanced);
+            write_png_atomic(Path::new(&output_path), pic.width, pic.height, &pic.rgba)?;
+            return Ok(CustomOnnxRunResult {
+                output_path,
+                width: pic.width,
+                height: pic.height,
+                mode_used: "enhance".to_owned(),
+                provider_used: "cpu".to_owned(),
+                load_ms,
+                inference_ms,
+            });
+        }
+        _ => {}
+    }
+
     let report = inspect::inspect_file(Path::new(&model_path)).map_err(MobileError::Failed)?;
     if report.compatibility == Compatibility::Incompatible {
         return Err(MobileError::Failed(report.errors.join("; ")));

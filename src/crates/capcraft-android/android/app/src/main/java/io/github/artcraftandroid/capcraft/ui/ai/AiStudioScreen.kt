@@ -862,7 +862,9 @@ private fun ModelCard(
                 if (model.path.isNotBlank()) {
                     SmallBtn("Inspect", Modifier.weight(1f), onInspect)
                     SmallBtn("Test", Modifier.weight(0.85f), onTest)
-                    SmallBtn("Run Photo", Modifier.weight(1.15f), onRunPhoto, accent = true)
+                    if (!model.id.startsWith("engine.slimsam-")) {
+                        SmallBtn("Run Photo", Modifier.weight(1.15f), onRunPhoto, accent = true)
+                    }
                 }
                 if (model.source == "custom" || (model.source == "downloadable" && model.installed)) {
                     SmallBtn("Delete", Modifier.width(64.dp), onDelete, danger = true)

@@ -2,20 +2,20 @@
 
 Date: 2026-12-24
 Branch: `feat/capcraft-pro` / `main` (fork: `sakshambhardwaj1608/capcraft-android`)
-Version: `0.9.0-beta` (`versionCode 900012` for `arm64-v8a`)
+Version: `0.9.1-beta` (`versionCode 901012` for `arm64-v8a`)
 
 ## 1. Build Artifacts (Verified)
 
 | Artifact | Path | Size | SHA-256 |
 |---|---|---|---|
-| Debug APK (`arm64-v8a`, `v0.9.0-beta`) | `dist/capcraft-pro-0.9.0-beta-arm64-v8a-debug.apk` | 144 MB | `3cc652477c075bdc9ea7ba7c7b0502906dba28e9fb91e4efe9436eb372acc1e9` |
-| Release APK (`arm64-v8a`, `v0.9.0-beta`) | `dist/capcraft-pro-0.9.0-beta-arm64-v8a-release.apk` | 111 MB | `a6b970b390d5f59c04fdd13b2c28df240b0fa88eedcda08597059c258bad2f78` |
+| Debug APK (`arm64-v8a`, `v0.9.1-beta`) | `dist/capcraft-pro-0.9.1-beta-arm64-v8a-debug.apk` | 144 MB | `00e5f967860ef43929dae816f90a1ec1dad2a375be07c0c5dc50aedabf585350` |
+| Release APK (`arm64-v8a`, `v0.9.1-beta`) | `dist/capcraft-pro-0.9.1-beta-arm64-v8a-release.apk` | 111 MB | `ae8ba229c6cb1246c3094d29b2a2a32a94f4b9f6a20629491609eaf73c13018e` |
 
-> Both APKs (`assembleDebug` and `assembleRelease` with R8 + `lintVitalRelease`) built cleanly from `v0.9.0-beta` including Phase F Tracking QA & Offline Media Intelligence (`MediaIntelligenceLogic.kt`, `MediaIntelligencePanel.kt`), Phase E AI Director & Edit by Text + Hugging Face downloads, Phase D VFX Studio, Phase C Color & Audio Studio, Phase B Motion Studio, Phase A (`stability.rs`, `TimelineProSheet.kt`), Creator Foundation (`ecosystem/`), and Multi-Provider BYOK AI Studio (`ai/`).
+> Both APKs (`assembleDebug` and `assembleRelease` with R8 + `lintVitalRelease`) built cleanly from `v0.9.1-beta` (hotfix for real-device `299839 MB` dynamic RAM estimate bug on `RVM MobileNetV3` + native `Segmenter`/`Enhancer` photo runners + RVM `smoke_test` inputs).
 
 ### APK Metadata (`aapt2 dump badging` — release)
 - Release package: `io.github.artcraftandroid.capcraft`
-- `versionName`: `0.9.0-beta`, `versionCode`: `900012`
+- `versionName`: `0.9.1-beta`, `versionCode`: `901012`
 - `compileSdkVersion`: `37`, `targetSdkVersion`: `36`, `minSdkVersion`: `29`
 - Signing: `apksigner verify` passed (APK Signature Scheme v2) on both Debug and Release APKs (signed with Android Debug certificate locally; pass `CAPCRAFT_KEYSTORE` for production signing).
 

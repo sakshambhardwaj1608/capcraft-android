@@ -226,6 +226,7 @@ impl Model {
         )> = Vec::with_capacity(report.inputs.len());
         let mut clamped_dynamic = false;
         for info in &report.inputs {
+            let is_rvm_state = matches!(info.name.as_str(), "r1i" | "r2i" | "r3i" | "r4i");
             let dims: Vec<usize> = info
                 .dims
                 .iter()
@@ -234,7 +235,9 @@ impl Model {
                     crate::inspect::Dim::Fixed(n) => (*n).max(1) as usize,
                     crate::inspect::Dim::Dynamic(_) => {
                         clamped_dynamic = true;
-                        if i == 0 {
+                        if is_rvm_state {
+                            1
+                        } else if i == 0 {
                             1
                         } else if i == 1 && info.dims.len() == 4 {
                             3
@@ -256,8 +259,9 @@ impl Model {
                     info.name
                 ));
             }
+            let f32_fill = if info.name == "downsample_ratio" { 1.0f32 } else { 0.0f32 };
             let value: ort::session::SessionInputValue<'_> = match info.dtype_code {
-                1 => Tensor::from_array((dims, vec![0.0f32; elems]))
+                1 => Tensor::from_array((dims, vec![f32_fill; elems]))
                     .map_err(|e| format!("input {}: {e}", info.name))?
                     .into(),
                 7 => Tensor::from_array((dims, vec![0i64; elems]))
