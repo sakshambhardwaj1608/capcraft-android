@@ -2,6 +2,18 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.9.0-beta (`versionCode 90001` / `900012` for `arm64-v8a`) — Android-Only Phase F: AI Object Tracking QA & Offline Media Intelligence
+
+### Added
+- **Offline Media Intelligence & Tracking QA Logic** (`ui/editor/panels/MediaIntelligenceLogic.kt`):
+  - Pure-Kotlin on-device CV over downsampled `64×36` thumbnail buffers (zero cloud uploads, minimal RAM): Rec.709 exposure/brightness (`Dark`/`Balanced`/`Overexposed`), 3×3 discrete Laplacian variance sharpness (`Blurry`/`Soft`/`Sharp`), dynamic range contrast, warm/neutral/cool temperature label, head-vs-tail motion & scene-cut delta (MAD), 64-bit perceptual `dHash` + Hamming distance duplicate clustering, smart best-shot ranking, and alternating warm/cool visual-energy ordering.
+  - Tracking path analyzer over real `(offsetX, offsetY)` keyframes: stability score (`0..100`), span coverage, jump-spike detection (`TRACK_JUMP_SPIKE_THRESHOLD = 0.16`), and single-undo-step 3-point moving-average smoothing batch builder.
+- **Media Intelligence Compose Panel** (`ui/editor/panels/MediaIntelligencePanel.kt`):
+  - 4 tabs (**Quality**, **Search**, **Track QA** with 2D path canvas highlighting spike dots + Smooth Track / Clear Path / Re-Track / Camera Track / Manual Keys shortcuts, and **Story**).
+  - Reuses existing `Thumbs.still` thumbnails (`cutFrame`) — never decodes full-resolution videos into memory.
+  - Explicitly discloses classical local CV scope (face/person neural detection requires a compatible local ONNX model in AI Studio).
+- **Navigation & Tests**: Wired `Panel.MediaIntel` into `EditorViewModel.kt`, `PanelHost.kt`, and `Dock.kt` (root dock + video/overlay clip bar). Added `PhaseFMediaIntelTest.kt` (6/6 passed). Total JUnit 4 suite: **59/59 passed**.
+
 ## 0.8.0-beta (`versionCode 80001` / `800012` for `arm64-v8a`) — Android-Only Phase E: AI Director, Edit by Text & Direct Hugging Face Model Downloads
 
 ### Added

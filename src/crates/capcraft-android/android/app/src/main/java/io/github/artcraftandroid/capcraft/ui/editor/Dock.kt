@@ -257,6 +257,7 @@ private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
         vm.mainClipAtPlayhead()?.let { vm.select(it.id) } ?: run { vm.message = "Add a clip first" }
     },
     Tool("aidirector", "AI Director", LucideIcons.Sparkles) { vm.panel = Panel.AiDirector },
+    Tool("mediaintel", "Media Intel", LucideIcons.Eye) { vm.panel = Panel.MediaIntel },
     Tool("audio", "Audio", LucideIcons.Music2) { vm.dock = vm.dock + DockLevel.Group("audio") },
     Tool("text", "Text", LucideIcons.Type) { vm.dock = vm.dock + DockLevel.Group("text") },
     Tool("effects", "Effects", LucideIcons.Star) { vm.dock = vm.dock + DockLevel.Group("effects") },
@@ -471,6 +472,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             }
             // a picture over the video can follow what is under it
             if (!main) add(Tool("tracking", "Tracking", LucideIcons.Crosshair) { vm.panel = Panel.Tracking })
+            add(Tool("trackqa", "Media Intel", LucideIcons.Eye) { vm.panel = Panel.MediaIntel })
             if (video) {
                 add(divider("d-sound"))
                 // once its sound is out on a track of its own, the clip offers only to take it back

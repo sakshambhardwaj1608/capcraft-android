@@ -134,6 +134,7 @@ fun PanelHost(vm: EditorViewModel) {
                 Panel.AudioStudio -> AudioStudioPanel(vm)
                 Panel.VfxStudio -> VfxStudioPanel(vm)
                 Panel.AiDirector -> AiDirectorPanel(vm)
+                Panel.MediaIntel -> MediaIntelligencePanel(vm)
                 Panel.Layer -> LayerPanel(vm)
                 Panel.EffectObject -> EffectObjectPanel(vm)
                 Panel.LayerAdjust -> LayerAdjustPanel(vm)
