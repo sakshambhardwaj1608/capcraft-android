@@ -1,0 +1,19 @@
+{
+  "plugin_id": "community.royal-wedding-pack",
+  "name": "Royal Wedding Title & LUT Pack",
+  "version": "1.0.0",
+  "developer": "CapCraft Sample SDK",
+  "description": "Declarative sample asset pack referencing verified romantic transitions and warm grading metadata.",
+  "minimum_app_version": "0.3.0-beta",
+  "plugin_api_version": 1,
+  "entry_type": "asset_pack",
+  "permissions": ["register_effect"],
+  "dependencies": [
+    { "id": "font.dm-serif-display", "min_version": "1.0.0" }
+  ],
+  "content_files": ["assets/presets.json"],
+  "checksums": {
+    "assets/presets.json": "380b13930f759a90c854a5491cf73aad30e792a675d7f8f40aac0a98785e0efe"
+  },
+  "license": "CC-BY-4.0"
+}

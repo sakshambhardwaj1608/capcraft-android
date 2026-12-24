@@ -1,0 +1,19 @@
+{
+  "plugin_id": "community.hindi-festive-helper",
+  "name": "Hindi Festive Memories Helper",
+  "version": "1.0.0",
+  "developer": "CapCraft Sample SDK",
+  "description": "Declarative Hindi & Regional festive template helper using Noto Sans Devanagari and verified transitions.",
+  "minimum_app_version": "0.3.0-beta",
+  "plugin_api_version": 1,
+  "entry_type": "template_helper",
+  "permissions": ["read_project_metadata", "write_template_draft"],
+  "dependencies": [
+    { "id": "font.noto-sans-devanagari", "min_version": "2.0.0" }
+  ],
+  "content_files": ["assets/diwali-template.json"],
+  "checksums": {
+    "assets/diwali-template.json": "58c47c73c9e57f6306bc002a60c35ed4c2673bd2dc090aff7f218c5a9d521015"
+  },
+  "license": "AGPL-3.0-or-later"
+}

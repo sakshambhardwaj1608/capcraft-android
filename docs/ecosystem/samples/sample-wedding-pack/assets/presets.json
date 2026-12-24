@@ -1,0 +1,6 @@
+{
+  "pack_name": "Royal Wedding Title & LUT Pack",
+  "recommended_filter": "concat.daydream",
+  "recommended_transitions": ["capcraft.soft-mix", "concat.blur-dissolve", "capcraft.heart"],
+  "default_font": "DM Serif Display"
+}
