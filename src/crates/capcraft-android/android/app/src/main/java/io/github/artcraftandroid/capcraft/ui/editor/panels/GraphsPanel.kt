@@ -2,6 +2,7 @@ package io.github.artcraftandroid.capcraft.ui.editor.panels
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -114,6 +115,12 @@ fun GraphsPanel(vm: EditorViewModel) {
                 "Shapes the stretch from the keyframe before the playhead to the one after it.",
                 style = Type.Small,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            Text(
+                "Open full Motion Studio (presets, 2D path, masks) →",
+                style = Type.Small.copy(color = Palette.Accent),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+                    .clickable { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.MotionStudio },
             )
         }
     }

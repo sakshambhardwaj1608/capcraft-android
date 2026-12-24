@@ -268,12 +268,12 @@ object PackageArchive {
                 }
             }
 
-            if (manifestRaw == null) {
+            val manifestText = manifestRaw ?: run {
                 errors += "Archive is missing required '$MANIFEST_NAME'."
                 return cleanupAndFail(stagingDir, archiveHash, errors, warnings)
             }
 
-            val manifest = runCatching { decodeManifest(manifestRaw!!) }.getOrElse {
+            val manifest = runCatching { decodeManifest(manifestText) }.getOrElse {
                 errors += "Invalid manifest.json: ${it.message}"
                 return cleanupAndFail(stagingDir, archiveHash, errors, warnings)
             }

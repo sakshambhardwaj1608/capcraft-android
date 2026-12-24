@@ -2,6 +2,22 @@
 
 All changes preserve upstream [Concat](https://github.com/jub0t/concat) and [CapCraft for Android](https://github.com/bearcraft-studios/capcraft-android) AGPL-3.0-or-later licensing and attribution.
 
+## 0.5.0-beta (`versionCode 50001` / `500012` for `arm64-v8a`) — Android-Only Phase B: Keyframe & Motion Studio
+
+### Added
+- **Motion Studio Logic & Presets** (`ui/editor/panels/MotionStudioLogic.kt`):
+  - Covers all **13 real engine `KeyProperty` values** (`scale`, `offsetX`, `offsetY`, `rotation`, `opacity`, `volume`, `maskX`, `maskY`, `maskWidth`, `maskHeight`, `maskRotation`, `maskRoundness`, `maskFeather`).
+  - Pure cubic-Bezier curve solver & property interpolation matching `concat-project` `KeyEase` `[x1, y1, x2, y2]` (supports legacy `"in"`, `"out"`, `"inOut"` string eases).
+  - **10 real undoable Motion Presets** (`Ken Burns In`, `Ken Burns Out`, `Pan L → R`, `Pan R → L`, `Cinematic Drift`, `Punch Pop`, `Tilt & Zoom`, `2D Parallax`, `Fade In / Out`, `Audio Swell`) emitted via `applyBatch`.
+  - Cross-clip **Copy Pose / Paste Pose / Duplicate +15% / Align Evenly** keyframe builders (`MotionClipboard`).
+- **Motion Studio Compose Panel** (`ui/editor/panels/MotionStudioPanel.kt`):
+  - 4 tabs (**Keys**, **Presets**, **Path & Curve**, **Masks**) with live 2D `(offsetX, offsetY)` Motion Path preview canvas, easing preset strip, direct jump to custom Bezier `GraphsPanel`, and honest Track Lock guarding + explicit note that 3D camera / parent-child rigs are not supported by the current engine.
+  - Wired into `PanelHost`, `EditorViewModel`, `GraphsPanel`, and `Dock` (video/image/overlay, sticker, audio, and text/shape clips).
+- **Tests**: Added `MotionStudioLogicTest.kt` (4/4 passed). Total JUnit 4 suite: **39/39 passed**.
+
+### Fixed
+- Removed unused `!!` compiler warning in `ecosystem/PackageArchive.kt:276`.
+
 ## 0.4.0-beta (`versionCode 40001` / `400012` for `arm64-v8a`) — Android-Only Phase A: Professional Timeline & Project Stability
 
 ### Added

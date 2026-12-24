@@ -129,6 +129,7 @@ fun PanelHost(vm: EditorViewModel) {
                 Panel.AutoReframe -> AutoReframePanel(vm)
                 Panel.Retouch -> RetouchPanel(vm)
                 Panel.Graphs -> GraphsPanel(vm)
+                Panel.MotionStudio -> MotionStudioPanel(vm)
                 Panel.Layer -> LayerPanel(vm)
                 Panel.EffectObject -> EffectObjectPanel(vm)
                 Panel.LayerAdjust -> LayerAdjustPanel(vm)
